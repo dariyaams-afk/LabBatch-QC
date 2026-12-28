@@ -1,0 +1,83 @@
+// Generated file, DON'T EDIT IT
+package "dariyaams-afk/qc"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn analyze(Array[Observation], Double, Int32) -> Result[Report, String]
+
+pub fn fit(Array[Observation]) -> Result[Fit, String]
+
+pub fn parse_csv(String) -> Result[Array[Observation], String]
+
+pub fn run_csv(String, Double, Int32) -> Result[Report, String]
+
+// Errors
+
+// Types and methods
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct Estimate {
+  row : Int32
+  sample_id : String
+  response : Double
+  concentration : Double?
+  valid : Bool
+  flag : String
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct Fit {
+  slope : Double
+  intercept : Double
+  r2 : Double
+  min_x : Double
+  max_x : Double
+  n : Int32
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct Observation {
+  kind : String
+  id : String
+  concentration : Double?
+  response : Double
+  row : Int32
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct Report {
+  fit : Fit
+  standards : Array[Residual]
+  samples : Array[Estimate]
+  quality : Array[SampleQC]
+  rsd_limit_percent : Double
+  min_replicates : Int32
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct Residual {
+  row : Int32
+  id : String
+  concentration : Double
+  observed : Double
+  predicted : Double
+  residual : Double
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct SampleQC {
+  sample_id : String
+  n_total : Int32
+  n_valid : Int32
+  mean : Double?
+  sd : Double?
+  rsd_percent : Double?
+  flags : Array[String]
+}
+
+// Type aliases
+
+// Traits

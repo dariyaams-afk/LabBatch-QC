@@ -1,0 +1,5 @@
+moon 0.1.20261218 (6ec65ea 2026-12-18)
+Total tests: 9, passed: 9, failed: 0.
+CLI examples generated successfully
+Independent JSON result assertions: PASS
+Invalid CSV exit status: 2 (PASS)
