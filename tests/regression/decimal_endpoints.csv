@@ -1,0 +1,8 @@
+kind,id,concentration,response
+standard,S0,0,0.1
+standard,S1,1,0.2
+standard,S2,2,0.3
+sample,endpoint,,0.1
+sample,endpoint,,0.3
+sample,low,,0.099
+sample,high,,0.301
