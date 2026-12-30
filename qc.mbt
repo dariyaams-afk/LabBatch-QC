@@ -136,89 +136,41 @@ pub fn parse_csv(text : String) -> Result[Array[Observation], String] {
 }
 
 ///|
-/// Centered ordinary least squares, with intercept. At least 3 points and 2 distinct x values.
-pub fn fit(rows : Array[Observation]) -> Result[Fit, String] {
-  let mut n = 0
-  let mut sx = 0.0
-  let mut sy = 0.0
-  let mut min_x = 0.0
-  let mut max_x = 0.0
-  for p in rows {
-    if p.kind == "standard" {
-      guard p.concentration is Some(x) else {
-        return Err("standard missing concentration")
-      }
-      if !x.is_finite() || x < 0.0 || !p.response.is_finite() {
-        return Err("invalid standard")
-      }
-      if n == 0 {
-        min_x = x
-        max_x = x
-      } else {
-        if x < min_x {
-          min_x = x
-        }
-        if x > max_x {
-          max_x = x
-        }
-      }
-      n += 1
-      sx += x
-      sy += p.response
-    }
+/// Compare in scaled decimal coordinates, reversing the numerator for a
+/// descending line. Neither the response nor the raw inverse is clamped.
+fn Line::classify(line : Line, point : Input) -> (Estimate, BigInt) {
+  let obs = point.observation
+  let delta = point.y.scaled(line.y_places) * line.nd - line.k
+  let numerator = if line.nc.compare_int(0) < 0 { -delta } else { delta }
+  let den = line.nc.abs()
+  let raw = (obs.response - line.fit.intercept) / line.fit.slope
+  let flag = if !raw.is_finite() {
+    "non_finite"
+  } else if numerator < line.lo * den || numerator > line.hi * den {
+    "out_of_range"
+  } else if !numerator.is_zero() && quotient(numerator, line.inverse_den) == 0.0 {
+    "numeric_underflow"
+  } else {
+    "ok"
   }
-  if n < 3 {
-    return Err("at least three standard observations required")
+  let sample = {
+    row: obs.row,
+    sample_id: obs.id,
+    response: obs.response,
+    concentration: if raw.is_finite() {
+      Some(raw)
+    } else {
+      None
+    },
+    valid: flag == "ok",
+    flag,
   }
-  let mx = sx / n.to_double()
-  let my = sy / n.to_double()
-  let mut sxx = 0.0
-  let mut sxy = 0.0
-  let mut syy = 0.0
-  for p in rows {
-    if p.kind == "standard" {
-      guard p.concentration is Some(x) else {
-        return Err("standard missing concentration")
-      }
-      let dx = x - mx
-      let dy = p.response - my
-      sxx += dx * dx
-      sxy += dx * dy
-      syy += dy * dy
-    }
-  }
-  if sxx <= 0.0 ||
-    syy <= 0.0 ||
-    !sxx.is_finite() ||
-    !syy.is_finite() ||
-    !sxy.is_finite() {
-    return Err("degenerate or overflowing calibration")
-  }
-  let slope = sxy / sxx
-  let intercept = my - slope * mx
-  if slope == 0.0 || !slope.is_finite() || !intercept.is_finite() {
-    return Err("invalid slope or intercept")
-  }
-  let mut sse = 0.0
-  for p in rows {
-    if p.kind == "standard" {
-      guard p.concentration is Some(x) else {
-        return Err("standard missing concentration")
-      }
-      let r = p.response - (slope * x + intercept)
-      sse += r * r
-    }
-  }
-  let r2 = 1.0 - sse / syy
-  if !r2.is_finite() {
-    return Err("invalid fit quality")
-  }
-  Ok({ slope, intercept, r2, min_x, max_x, n, })
+  (sample, numerator)
 }
 
 ///|
-pub fn analyze(
-  rows : Array[Observation],
+fn process(
+  inputs : Array[Input],
   rsd_limit_percent : Double,
   min_replicates : Int32,
 ) -> Result[Report, String] {
@@ -227,139 +179,58 @@ pub fn analyze(
     min_replicates < 2 {
     return Err("invalid QC settings")
   }
-  let model = match fit(rows) {
-    Ok(m) => m
+  guard decimal(rsd_limit_percent.to_string(), 0) is Ok(limit) else {
+    return Err("invalid RSD threshold")
+  }
+  let line = match calibrate(inputs) {
+    Ok(v) => v
     Err(e) => return Err(e)
   }
-  let standards : Array[Residual] = []
-  let samples : Array[Estimate] = []
-  let ids : Array[String] = []
-  for p in rows {
+  let standards = []
+  let samples = []
+  let groups : Map[String, Repeats] = Map([])
+  let ids = []
+  for point in inputs {
+    let p = point.observation
     if p.kind == "standard" {
-      guard p.concentration is Some(x) else {
-        return Err("missing concentration")
+      match line.residual(point) {
+        Ok(r) => standards.push(r)
+        Err(e) => return Err(e)
       }
-      let predicted = model.slope * x + model.intercept
-      standards.push({
-        row: p.row,
-        id: p.id,
-        concentration: x,
-        observed: p.response,
-        predicted,
-        residual: p.response - predicted,
-      })
-    } else if p.kind == "sample" {
-      if !p.response.is_finite() || p.id == "" || p.concentration is Some(_) {
-        return Err("invalid sample observation")
-      }
-      if !ids.contains(p.id) {
+    } else {
+      let (sample, num) = line.classify(point)
+      samples.push(sample)
+      let group = groups.get_or_init(p.id, () => {
         ids.push(p.id)
-      }
-      let x = (p.response - model.intercept) / model.slope
-      let flag = if !x.is_finite() {
-        "non_finite"
-      } else if x < model.min_x || x > model.max_x {
-        "out_of_range"
-      } else {
-        "ok"
-      }
-      samples.push({
-        row: p.row,
-        sample_id: p.id,
-        response: p.response,
-        concentration: if x.is_finite() {
-          Some(x)
-        } else {
-          None
-        },
-        valid: flag == "ok",
-        flag,
+        Repeats::new()
       })
-    } else {
-      return Err("unknown observation kind")
+      group.add(num, sample.valid)
     }
   }
-  let quality : Array[SampleQC] = []
-  for id in ids {
-    let values : Array[Double] = []
-    let mut n_total = 0
-    for p in samples {
-      if p.sample_id == id {
-        n_total += 1
-        if p.valid {
-          if p.concentration is Some(x) {
-            values.push(x)
-          }
-        }
-      }
-    }
-    let n = values.length()
-    let flags : Array[String] = []
-    if n < n_total {
-      flags.push("invalid_replicates")
-    }
-    if n < min_replicates {
-      flags.push("insufficient_replicates")
-    }
-    let mut sum = 0.0
-    for x in values {
-      sum += x
-    }
-    let avg = if n > 0 { sum / n.to_double() } else { 0.0 }
-    let mut ss = 0.0
-    for x in values {
-      ss += (x - avg) * (x - avg)
-    }
-    let sd = if n >= 2 { (ss / (n - 1).to_double()).sqrt() } else { 0.0 }
-    let rsd_value = if n >= 2 && avg != 0.0 {
-      sd / avg.abs() * 100.0
-    } else {
-      0.0
-    }
-    let rsd = if n >= 2 &&
-      avg != 0.0 &&
-      rsd_value.is_finite() &&
-      sd.is_finite() &&
-      avg.is_finite() {
-      Some(rsd_value)
-    } else {
-      None
-    }
-    if !avg.is_finite() || !sd.is_finite() || !rsd_value.is_finite() {
-      flags.push("numeric_overflow")
-    }
-    if n >= 2 && avg == 0.0 {
-      flags.push("undefined_rsd")
-    }
-    if rsd is Some(v) && v > rsd_limit_percent {
-      flags.push("rsd_above_limit")
-    }
-    quality.push({
-      sample_id: id,
-      n_total,
-      n_valid: n,
-      mean: if n > 0 && avg.is_finite() {
-        Some(avg)
-      } else {
-        None
-      },
-      sd: if n >= 2 && sd.is_finite() {
-        Some(sd)
-      } else {
-        None
-      },
-      rsd_percent: rsd,
-      flags,
-    })
-  }
+  let quality = ids.map(id => {
+    groups[id].summarize(id, line.inverse_den, limit, min_replicates)
+  })
   Ok({
-    fit: model,
+    fit: line.fit,
     standards,
     samples,
     quality,
     rsd_limit_percent,
     min_replicates,
   })
+}
+
+///|
+/// Analyze typed observations with decimal round-trip semantics for Doubles.
+pub fn analyze(
+  rows : Array[Observation],
+  rsd_limit_percent : Double,
+  min_replicates : Int32,
+) -> Result[Report, String] {
+  match typed_inputs(rows) {
+    Ok(inputs) => process(inputs, rsd_limit_percent, min_replicates)
+    Err(e) => Err(e)
+  }
 }
 
 ///|
