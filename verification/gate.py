@@ -90,6 +90,7 @@ def main():
             script = run(sys.executable, "verification/verify.py", "--target", target,
                          "--cases", str(args.cases), *mode, *args_extra)
             summary.append((target, "release" if release else "debug", matches[-1], script.splitlines()[-1]))
+    run(sys.executable, "verification/examples.py")
     run("moon", "run", "examples/import_demo")
     run("moon", "run", "cmd/main", "--", "--file", "examples/uv_vis.csv",
         "--rsd", "5", "--min-replicates", "3")
