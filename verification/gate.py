@@ -91,6 +91,7 @@ def main():
                          "--cases", str(args.cases), *mode, *args_extra)
             summary.append((target, "release" if release else "debug", matches[-1], script.splitlines()[-1]))
     run(sys.executable, "verification/examples.py")
+    run(sys.executable, "verification/mutations.py")
     run("moon", "run", "examples/import_demo")
     run("moon", "run", "cmd/main", "--", "--file", "examples/uv_vis.csv",
         "--rsd", "5", "--min-replicates", "3")
