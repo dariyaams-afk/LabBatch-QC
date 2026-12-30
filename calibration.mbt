@@ -64,8 +64,8 @@ fn calibrate(inputs : Array[Input]) -> Result[Line, String] {
     if point.observation.kind == "standard" {
       count += 1
       x_places = x_places.max(point.x.places)
+      y_places = y_places.max(point.y.places)
     }
-    y_places = y_places.max(point.y.places)
   }
   if count < 3 {
     return Err("at least three standard observations required")

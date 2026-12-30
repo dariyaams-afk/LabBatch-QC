@@ -8,6 +8,7 @@ fn process(
   x_unit : String,
   y_unit : String,
   note : String,
+  cached~ : Line? = None,
 ) -> Result[Audit, String] {
   if curve_id.trim() == "" || curve_id.any(c => c.to_int() < 32) {
     return Err("invalid curve identifier")
@@ -25,10 +26,19 @@ fn process(
   guard decimal(rsd_limit_percent.to_string(), 0) is Ok(limit) else {
     return Err("invalid RSD threshold")
   }
-  let line = match calibrate(inputs) {
-    Ok(v) => v
-    Err(e) => return Err(e)
+  let base = match cached {
+    Some(model) => model
+    None =>
+      match calibrate(inputs) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
   }
+  let mut places = base.y_places
+  for p in inputs {
+    places = places.max(p.y.places)
+  }
+  let line = base.expand(places)
   let standards = []
   let samples = []
   let decisions = []
@@ -37,7 +47,7 @@ fn process(
   for point in inputs {
     let p = point.observation
     if p.kind == "standard" {
-      match line.residual(point) {
+      match base.residual(point) {
         Ok(r) => standards.push(r)
         Err(e) => return Err(e)
       }
@@ -71,7 +81,7 @@ fn process(
     note,
     records: inputs.map(p => p.source_record()),
     decisions,
-    diagnostics: line.diagnostics(inputs),
+    diagnostics: base.diagnostics(inputs),
   }
   Ok({ report, trace, })
 }

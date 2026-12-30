@@ -35,6 +35,16 @@ pub struct Audit {
 }
 pub impl @json.ToJson for Audit
 
+pub struct Calibration {
+  fit : Fit
+  curve_id : String
+  // private fields
+}
+pub fn Calibration::audit_samples(Self, Array[Observation], Double, Int32, x_unit? : String, y_unit? : String, note? : String) -> Result[Audit, String]
+pub fn Calibration::estimate(Self, String, id~ : String, row~ : Int32) -> Result[(Estimate, Decision), String]
+pub fn Calibration::from_csv(String, curve_id? : String) -> Result[Self, String]
+pub fn Calibration::from_standards(Array[Observation], curve_id? : String) -> Result[Self, String]
+
 #derive(@debug.Debug, @json.ToJson)
 pub struct Decision {
   row : Int32
