@@ -15,6 +15,8 @@ const USAGE : String =
   #|  moon run cmd/main -- --file PATH [--rsd PERCENT] [--min-replicates N]
   #|  moon run cmd/main -- CSV_TEXT [PERCENT [N]]
   #|  moon run cmd/main -- --text CSV_TEXT [--curve-id ID] [--out PATH]
+  #|  --format json|html|csv selects the report format (default json).
+  #|  --x-unit UNIT --y-unit UNIT --note TEXT attach units and provenance
   #|With no arguments, run a synthetic example. Defaults are 10 percent and 2 repeats.
   #|Files use UTF-8. Existing output files are never replaced. Use --file - for stdin.
   #|File I/O requires Wasm, Native or Node.js 22.13+. Wasm GC supports CSV text.
@@ -32,6 +34,10 @@ priv struct Options {
   rsd : Double
   minimum : Int32
   curve : String
+  x_unit : String
+  y_unit : String
+  format : String
+  note : String
 }
 
 ///|
@@ -41,6 +47,10 @@ fn options(args : Array[String]) -> Result[Options, String] {
   let mut limit = None
   let mut repeats = None
   let mut curve = None
+  let mut x_unit = None
+  let mut y_unit = None
+  let mut format = None
+  let mut note = None
   let mut i = 1
   while i < args.length() {
     let arg = args[i]
@@ -60,6 +70,11 @@ fn options(args : Array[String]) -> Result[Options, String] {
         "--out" if out is None && value != "" => out = Some(value)
         "--rsd" if limit is None => limit = Some(value)
         "--min-replicates" if repeats is None => repeats = Some(value)
+        "--x-unit" if x_unit is None => x_unit = Some(value)
+        "--y-unit" if y_unit is None => y_unit = Some(value)
+        "--format" if format is None && value is ("csv" | "html" | "json") =>
+          format = Some(value)
+        "--note" if note is None => note = Some(value)
         "--curve-id" if curve is None => curve = Some(value)
         _ => return Err("unknown, repeated or empty option \{arg}")
       }
@@ -101,6 +116,10 @@ fn options(args : Array[String]) -> Result[Options, String] {
     rsd,
     minimum,
     curve: curve.unwrap_or("C1"),
+    format: format.unwrap_or("json"),
+    x_unit: x_unit.unwrap_or(""),
+    y_unit: y_unit.unwrap_or(""),
+    note: note.unwrap_or(if input is None { "内置合成样例" } else { "" }),
   })
 }
 
@@ -151,8 +170,22 @@ fn decode(bytes : Bytes) -> String {
 
 ///|
 fn result(text : String, opt : Options) -> String {
-  match @qc.audit_csv(text, opt.rsd, opt.minimum, curve_id=opt.curve) {
+  match
+    @qc.audit_csv(
+      text,
+      opt.rsd,
+      opt.minimum,
+      curve_id=opt.curve,
+      x_unit=opt.x_unit,
+      y_unit=opt.y_unit,
+      note=opt.note,
+    ) {
     Err(e) => abort_cli(e)
-    Ok(a) => @json.to_json(a).stringify()
+    Ok(a) =>
+      match opt.format {
+        "csv" => @report.csv(a)
+        "html" => @report.html(a)
+        _ => @json.to_json(a).stringify()
+      }
   }
 }

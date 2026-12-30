@@ -1,0 +1,19 @@
+// Generated file, DON'T EDIT IT
+package "dariyaams-afk/qc/report"
+
+import {
+  "dariyaams-afk/qc",
+}
+
+// Values
+pub fn csv(@qc.Audit) -> String
+
+pub fn html(@qc.Audit) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

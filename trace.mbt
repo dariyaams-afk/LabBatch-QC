@@ -19,6 +19,9 @@ pub struct Decision {
 pub struct Trace {
   curve_id : String
   basis : String
+  x_unit : String
+  y_unit : String
+  note : String
   records : Array[SourceRecord]
   decisions : Array[Decision]
   diagnostics : Diagnostics

@@ -1,5 +1,6 @@
 import {
   "dariyaams-afk/qc",
+  "dariyaams-afk/qc/report",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/core/string",

@@ -5,9 +5,17 @@ fn process(
   min_replicates : Int32,
   curve_id : String,
   basis : String,
+  x_unit : String,
+  y_unit : String,
+  note : String,
 ) -> Result[Audit, String] {
   if curve_id.trim() == "" || curve_id.any(c => c.to_int() < 32) {
     return Err("invalid curve identifier")
+  }
+  for label in [x_unit, y_unit, note] {
+    if label.any(c => c.to_int() < 32) {
+      return Err("unexpected control character in unit or note")
+    }
   }
   if rsd_limit_percent < 0.0 ||
     !rsd_limit_percent.is_finite() ||
@@ -58,6 +66,9 @@ fn process(
   let trace = {
     curve_id,
     basis,
+    x_unit,
+    y_unit,
+    note,
     records: inputs.map(p => p.source_record()),
     decisions,
     diagnostics: line.diagnostics(inputs),
@@ -72,11 +83,15 @@ pub fn audit(
   rsd_limit_percent : Double,
   min_replicates : Int32,
   curve_id~ : String = "C1",
+  x_unit~ : String = "",
+  y_unit~ : String = "",
+  note~ : String = "",
 ) -> Result[Audit, String] {
   match typed_inputs(rows) {
     Ok(inputs) =>
       process(
         inputs, rsd_limit_percent, min_replicates, curve_id, "double_roundtrip_decimal",
+        x_unit, y_unit, note,
       )
     Err(e) => Err(e)
   }
@@ -90,11 +105,15 @@ pub fn audit_csv(
   rsd_limit_percent : Double,
   min_replicates : Int32,
   curve_id~ : String = "C1",
+  x_unit~ : String = "",
+  y_unit~ : String = "",
+  note~ : String = "",
 ) -> Result[Audit, String] {
   match csv_inputs(text) {
     Ok(inputs) =>
       process(
-        inputs, rsd_limit_percent, min_replicates, curve_id, "csv_decimal",
+        inputs, rsd_limit_percent, min_replicates, curve_id, "csv_decimal", x_unit,
+        y_unit, note,
       )
     Err(e) => Err(e)
   }

@@ -9,9 +9,9 @@ import {
 // Values
 pub fn analyze(Array[Observation], Double, Int32) -> Result[Report, String]
 
-pub fn audit(Array[Observation], Double, Int32, curve_id? : String) -> Result[Audit, String]
+pub fn audit(Array[Observation], Double, Int32, curve_id? : String, x_unit? : String, y_unit? : String, note? : String) -> Result[Audit, String]
 
-pub fn audit_csv(String, Double, Int32, curve_id? : String) -> Result[Audit, String]
+pub fn audit_csv(String, Double, Int32, curve_id? : String, x_unit? : String, y_unit? : String, note? : String) -> Result[Audit, String]
 
 pub fn decode_csv(Bytes) -> Result[String, String]
 
@@ -130,6 +130,9 @@ pub struct SourceRecord {
 pub struct Trace {
   curve_id : String
   basis : String
+  x_unit : String
+  y_unit : String
+  note : String
   records : Array[SourceRecord]
   decisions : Array[Decision]
   diagnostics : Diagnostics

@@ -1,0 +1,4 @@
+import {
+  "dariyaams-afk/qc",
+  "moonbitlang/core/string",
+}
