@@ -84,3 +84,36 @@ test "calibration only, constant residual plot and extreme numbers render withou
   assert_false(html.contains("id=\"groups\""))
   assert_true(html.contains("无同浓度复测"))
 }
+
+///|
+test "render grouped warnings, genuine zero means, and line spans" {
+  let text = "kind,id,concentration,response\nstandard,H,1,0.14\nstandard,M,0.5,0.12\nstandard,L,0,0.1\nsample,\"two\nlines\",,0.14\nsample,A,,0.1\nsample,A,,0.1\nsample,B,,0.12\nsample,B,,0.12"
+  guard @qc.audit_csv(text, 5.0, 2, x_unit="µmol/L", y_unit="a.u.") is Ok(a) else {
+    fail("mixed")
+  }
+  let page = @report.html(a)
+  for
+    message in [
+      "5–6", "均值为零，RSD 未定义", "未触发分组规则", "计入 · 舍入纠正",
+      "µmol/L", "区间内",
+    ] {
+    assert_true(page.contains(message))
+  }
+  assert_true(@report.csv(a).contains("\"two\nlines\""))
+}
+
+///|
+test "a model with no lack-of-fit degrees of freedom shows its reason" {
+  let text =
+    #|kind,id,concentration,response
+    #|standard,A,0,0
+    #|standard,B,1,1e-300
+    #|standard,C,1,2e-300
+    #|sample,T,,1e300
+  guard @qc.audit_csv(text, 10.0, 2) is Ok(a) else { fail("large inverse") }
+  let page = @report.html(a)
+  assert_true(page.contains("仅两个浓度水平"))
+  assert_true(page.contains("反算溢出"))
+  assert_false(page.contains("Infinity"))
+  assert_true(@report.csv(a).contains("non_finite"))
+}

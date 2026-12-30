@@ -110,3 +110,16 @@ test "bad typed rows cannot slip through either batch API" {
   assert_true(curve.audit_samples([wrong], 5.0, 2) is Err(_))
   assert_true(@qc.analyze([a, b, c, wrong], 5.0, 2) is Err(_))
 }
+
+///|
+test "typed unknown kind is identified by original row" {
+  let input : @qc.Observation = {
+    kind: "control",
+    id: "C",
+    concentration: None,
+    response: 0.1,
+    row: 42,
+  }
+  guard @qc.audit([input], 10.0, 2) is Err(msg) else { fail("kind") }
+  assert_true(msg.has_prefix("row 42:"))
+}

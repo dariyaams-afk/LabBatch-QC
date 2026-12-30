@@ -21,3 +21,12 @@ test "formula prefixes in text are guarded; numeric fields stay numeric" {
   assert_eq(field(Some(-1.0)), "-1")
   assert_eq(field(None), "")
 }
+
+///|
+test "compact labels fall back when the ends are indistinguishable" {
+  let (low, mid, high) = axis_labels(1000000000000000.0, 1000000000000001.0)
+  assert_true(low != high)
+  assert_eq(mid, "")
+  assert_true(number(0.9999999999).contains("0.9999999999"))
+  assert_eq(escape("x < y & z"), "x &lt; y &amp; z")
+}
