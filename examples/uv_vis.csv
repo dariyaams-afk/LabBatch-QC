@@ -1,0 +1,12 @@
+kind,id,concentration,response
+standard,BLK,0,0.100
+standard,U1,1,0.200
+standard,U2,2,0.300
+sample,UV-01,,0.175
+sample,UV-01,,0.177
+sample,UV-01,,0.174
+sample,"端点,复测",,0.100
+sample,"端点,复测",,0.300
+sample,UV-low,,0.099
+sample,UV-high,,0.301
+sample,UV-single,,0.240

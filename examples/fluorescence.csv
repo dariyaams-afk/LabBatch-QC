@@ -1,0 +1,17 @@
+kind,id,concentration,response
+standard,F0-a,0,1000
+standard,F0-b,0,1004
+standard,F1-a,1,835
+standard,F1-b,1,831
+standard,F2-a,2,665
+standard,F2-b,2,669
+standard,F3-a,3,501
+standard,F3-b,3,497
+sample,FL-01,,719
+sample,FL-01,,721
+sample,FL-01,,720
+sample,FL-02,,1008
+sample,FL-02,,650
+sample,FL-03,,470
+sample,FL-04,,840
+sample,FL-04,,525

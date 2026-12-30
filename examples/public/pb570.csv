@@ -1,0 +1,7 @@
+kind,id,concentration,response
+standard,Pb-0,0,0.03
+standard,Pb-1,1,0.105
+standard,Pb-2,2,0.178
+standard,Pb-3,3,0.247
+standard,Pb-4,4,0.324
+standard,Pb-5,5,0.385
