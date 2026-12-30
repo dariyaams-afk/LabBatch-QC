@@ -1,0 +1,45 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: labbatch-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned MoonBit rc3 compiler and matching core
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://cli.moonbitlang.com
+          version='1.0.0-rc3%2B59b6157b9'
+          sdk="$RUNNER_TEMP/moon"
+          mkdir -p "$sdk/lib"
+          cd "$RUNNER_TEMP"
+          curl --retry 4 --retry-all-errors -fsSL "$base/binaries/$version/moonbit-linux-x86_64.tar.gz" -o compiler.tgz
+          curl --retry 4 --retry-all-errors -fsSL "$base/cores/core-$version.tar.gz" -o core.tgz
+          echo "578dae6dfa7abb5d2a3e7c5072457daeacfeb0ae025623a987a576d43cc10e74  compiler.tgz" | sha256sum -c -
+          echo "29b5deb23d0deee17dfac59f71a68e74df41d5c6fc3a94a8029a50404c88c5e8  core.tgz" | sha256sum -c -
+          tar -xzf compiler.tgz -C "$sdk"
+          tar -xzf core.tgz -C "$sdk/lib"
+          chmod +x "$sdk"/bin/* "$sdk/bin/internal/tcc"
+          export PATH="$sdk/bin:$PATH"
+          echo "$sdk/bin" >> "$GITHUB_PATH"
+          moon -C "$sdk/lib/core" bundle --warn-list -a --all
+          moon -C "$sdk/lib/core" bundle --warn-list -a --target wasm-gc --quiet
+          moon version --all
+          node --version
+      - name: Check, build, test, compare results and install the candidate ZIP
+        run: python3 verification/gate.py --clean --cases 16
