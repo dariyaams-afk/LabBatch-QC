@@ -9,6 +9,10 @@ import {
 // Values
 pub fn analyze(Array[Observation], Double, Int32) -> Result[Report, String]
 
+pub fn audit(Array[Observation], Double, Int32, curve_id? : String) -> Result[Audit, String]
+
+pub fn audit_csv(String, Double, Int32, curve_id? : String) -> Result[Audit, String]
+
 pub fn decode_csv(Bytes) -> Result[String, String]
 
 pub fn fit(Array[Observation]) -> Result[Fit, String]
@@ -22,6 +26,37 @@ pub fn run_csv(String, Double, Int32) -> Result[Report, String]
 // Errors
 
 // Types and methods
+#derive(@debug.Debug)
+pub struct Audit {
+  report : Report
+  trace : Trace
+}
+pub impl @json.ToJson for Audit
+
+#derive(@debug.Debug, @json.ToJson)
+pub struct Decision {
+  row : Int32
+  curve_id : String
+  position : String
+  estimate : Double?
+  used : Double?
+  reason : String
+  classification_changed : Bool
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub struct Diagnostics {
+  levels : Int32
+  df_pure_error : Int32
+  df_lack_of_fit : Int32
+  sse : Double?
+  residual_sd : Double?
+  pure_error_ss : Double?
+  lack_of_fit_ss : Double?
+  lack_of_fit_f : Double?
+  flags : Array[String]
+}
+
 #derive(@debug.Debug, @json.ToJson)
 pub(all) struct Estimate {
   row : Int32
@@ -87,6 +122,15 @@ pub struct SourceRecord {
   observation : Observation
   end_row : Int32
   raw_record : String?
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub struct Trace {
+  curve_id : String
+  basis : String
+  records : Array[SourceRecord]
+  decisions : Array[Decision]
+  diagnostics : Diagnostics
 }
 
 // Type aliases

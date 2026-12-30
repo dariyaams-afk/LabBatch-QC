@@ -1,42 +1,14 @@
 ///|
-/// Compare in scaled decimal coordinates, reversing the numerator for a
-/// descending line. Neither the response nor the raw inverse is clamped.
-fn Line::classify(line : Line, point : Input) -> (Estimate, BigInt) {
-  let obs = point.observation
-  let delta = point.y.scaled(line.y_places) * line.nd - line.k
-  let numerator = if line.nc.compare_int(0) < 0 { -delta } else { delta }
-  let den = line.nc.abs()
-  let raw = (obs.response - line.fit.intercept) / line.fit.slope
-  let flag = if !raw.is_finite() {
-    "non_finite"
-  } else if numerator < line.lo * den || numerator > line.hi * den {
-    "out_of_range"
-  } else if !numerator.is_zero() && quotient(numerator, line.inverse_den) == 0.0 {
-    "numeric_underflow"
-  } else {
-    "ok"
-  }
-  let sample = {
-    row: obs.row,
-    sample_id: obs.id,
-    response: obs.response,
-    concentration: if raw.is_finite() {
-      Some(raw)
-    } else {
-      None
-    },
-    valid: flag == "ok",
-    flag,
-  }
-  (sample, numerator)
-}
-
-///|
 fn process(
   inputs : Array[Input],
   rsd_limit_percent : Double,
   min_replicates : Int32,
-) -> Result[Report, String] {
+  curve_id : String,
+  basis : String,
+) -> Result[Audit, String] {
+  if curve_id.trim() == "" || curve_id.any(c => c.to_int() < 32) {
+    return Err("invalid curve identifier")
+  }
   if rsd_limit_percent < 0.0 ||
     !rsd_limit_percent.is_finite() ||
     min_replicates < 2 {
@@ -51,6 +23,7 @@ fn process(
   }
   let standards = []
   let samples = []
+  let decisions = []
   let groups : Map[String, Repeats] = Map([])
   let ids = []
   for point in inputs {
@@ -61,7 +34,8 @@ fn process(
         Err(e) => return Err(e)
       }
     } else {
-      let (sample, num) = line.classify(point)
+      let (sample, decision, num) = line.classify(point, curve_id)
+      decisions.push(decision)
       samples.push(sample)
       let group = groups.get_or_init(p.id, () => {
         ids.push(p.id)
@@ -73,14 +47,57 @@ fn process(
   let quality = ids.map(id => {
     groups[id].summarize(id, line.inverse_den, limit, min_replicates)
   })
-  Ok({
+  let report = {
     fit: line.fit,
     standards,
     samples,
     quality,
     rsd_limit_percent,
     min_replicates,
-  })
+  }
+  let trace = {
+    curve_id,
+    basis,
+    records: inputs.map(p => p.source_record()),
+    decisions,
+    diagnostics: line.diagnostics(inputs),
+  }
+  Ok({ report, trace, })
+}
+
+///|
+/// Run a typed batch. Typed numbers are interpreted as shortest decimals.
+pub fn audit(
+  rows : Array[Observation],
+  rsd_limit_percent : Double,
+  min_replicates : Int32,
+  curve_id~ : String = "C1",
+) -> Result[Audit, String] {
+  match typed_inputs(rows) {
+    Ok(inputs) =>
+      process(
+        inputs, rsd_limit_percent, min_replicates, curve_id, "double_roundtrip_decimal",
+      )
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Run one curve with an exact decimal audit trail. The curve identifier is
+/// local to this batch and labels every inverse decision.
+pub fn audit_csv(
+  text : String,
+  rsd_limit_percent : Double,
+  min_replicates : Int32,
+  curve_id~ : String = "C1",
+) -> Result[Audit, String] {
+  match csv_inputs(text) {
+    Ok(inputs) =>
+      process(
+        inputs, rsd_limit_percent, min_replicates, curve_id, "csv_decimal",
+      )
+    Err(e) => Err(e)
+  }
 }
 
 ///|
@@ -90,10 +107,7 @@ pub fn analyze(
   rsd_limit_percent : Double,
   min_replicates : Int32,
 ) -> Result[Report, String] {
-  match typed_inputs(rows) {
-    Ok(inputs) => process(inputs, rsd_limit_percent, min_replicates)
-    Err(e) => Err(e)
-  }
+  audit(rows, rsd_limit_percent, min_replicates).map(a => a.report)
 }
 
 ///|
@@ -103,8 +117,5 @@ pub fn run_csv(
   rsd_limit_percent : Double,
   min_replicates : Int32,
 ) -> Result[Report, String] {
-  match csv_inputs(text) {
-    Ok(rows) => process(rows, rsd_limit_percent, min_replicates)
-    Err(e) => Err(e)
-  }
+  audit_csv(text, rsd_limit_percent, min_replicates).map(a => a.report)
 }
