@@ -178,3 +178,24 @@ fn root_quotient(num : BigInt, den : BigInt) -> Double {
   let boundary = (q << 1) + int_of(1)
   finish_significand(q, (a << 2).compare(b * boundary * boundary), e)
 }
+
+///|
+/// Accept only non-negative decimal thresholds that survive round-tripping
+/// through the public Double parameter. Never silently relax a user limit.
+pub fn parse_rsd_limit(text : String) -> Result[Double, String] {
+  guard decimal(text.trim().to_owned(), 0) is Ok(value) else {
+    return Err("invalid RSD threshold")
+  }
+  let number = quotient(value.coefficient, pow10(value.places))
+  if !number.is_finite() || number < 0.0 {
+    return Err("RSD threshold must be finite and non-negative")
+  }
+  guard decimal(number.to_string(), 0) is Ok(back) else {
+    return Err("invalid RSD threshold")
+  }
+  let p = back.places.max(value.places)
+  if value.scaled(p) != back.scaled(p) {
+    return Err("RSD threshold loses decimal precision")
+  }
+  Ok(number)
+}

@@ -5,4 +5,18 @@ import {
   "moonbitlang/core/string",
 }
 
+#cfg(any(target="native",target="wasm"))
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/stdio",
+}
+
 pkgtype(kind: "executable")
+
+options(
+  targets: {
+    "local.mbt": [ "native", "wasm" ],
+    "node.mbt": [ "js" ],
+    "gc.mbt": [ "wasm-gc" ],
+  },
+)
