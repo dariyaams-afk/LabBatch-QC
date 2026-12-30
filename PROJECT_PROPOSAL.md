@@ -1,5 +1,7 @@
 # LabBatch QC · 化学实验标准曲线与批次质控（项目申报稿）
 
+> 本文保留原始申报阶段的目标与当时状态。当前交付范围以 [README](README.md) 和 [版本记录](CHANGELOG.md) 为准。LOD/LOQ 为后续研究方向，0.2.0 未实现，也未据此宣称通过方法验证。
+
 **方向**：新项目申报（数据处理/工具库）；原创 MoonBit 应用。公开仓库： https://github.com/dariyaams-afk/LabBatch-QC ，申报尚未提交。
 
 ## 问题及目标

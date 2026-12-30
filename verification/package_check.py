@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 
@@ -107,6 +108,18 @@ def consume(project, env):
     output = run(project, env, "run", ".")
     print(output)
     assert output == EXPECTED
+    # Compile the two fenced MoonBit fragments of the README verbatim in
+    # the consumer, then run the documented example and check the output.
+    readme = (project/".mooncakes"/NAME/"README.md").read_text(encoding="utf-8")
+    snippets = re.findall(r"^~~~moonbit\n(.*?)^~~~", readme, re.MULTILINE | re.DOTALL)
+    assert len(snippets) == 2, "update the README example checker"
+    (project/"moon.pkg").write_text(snippets[0],encoding="utf-8")
+    (project/"main.mbt").write_text(snippets[1], encoding="utf-8")
+    run(project, env, "check", "--deny-warn")
+    rendered = run(project, env, "run", ".")
+    assert rendered.startswith("<!doctype html>") and "<svg" in rendered and "UV-A" in rendered
+    assert "排除 · 外推" in rendered and "有效复测不足" in rendered
+    print("PASS README library example")
     installed = project/".mooncakes"/NAME
     with ZipFile(ARCHIVE) as z:
         for file in z.namelist():

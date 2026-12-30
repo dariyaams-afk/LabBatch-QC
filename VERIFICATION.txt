@@ -1,3 +1,9 @@
+0.2.0 verification entry points
+  docs/VALIDATION.md
+  python3 verification/gate.py --clean
+  https://github.com/dariyaams-afk/LabBatch-QC/actions/workflows/ci.yml
+
+The following historical 0.1.0 record predates the endpoint fix.
 moon 0.1.20261218 (6ec65ea 2026-12-18)
 Total tests: 9, passed: 9, failed: 0.
 CLI examples generated successfully

@@ -68,6 +68,7 @@ def main():
     run("moon", "check", "--target", "all", "--deny-warn")
     run("moon", "build")
     run("moon", "fmt", "--check")
+    run(sys.executable, "verification/docs_check.py")
     if args.clean:
         run("moon", "fmt")
         run("moon", "info")
