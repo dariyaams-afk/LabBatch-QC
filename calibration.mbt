@@ -3,6 +3,8 @@ priv struct Input {
   observation : Observation
   x : Decimal
   y : Decimal
+  raw_record : String?
+  end_row : Int32
 }
 
 ///|
@@ -31,7 +33,7 @@ fn typed_inputs(rows : Array[Observation]) -> Result[Array[Input], String] {
       Ok(d) => d
       Err(e) => return Err(e)
     }
-    inputs.push({ observation: p, x, y, })
+    inputs.push({ observation: p, x, y, raw_record: None, end_row: p.row, })
   }
   Ok(inputs)
 }

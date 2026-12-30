@@ -1,141 +1,4 @@
 ///|
-/// One observation from a batch. Standards must have a known concentration.
-#derive(Debug, ToJson)
-pub(all) struct Observation {
-  kind : String
-  id : String
-  concentration : Double?
-  response : Double
-  row : Int32
-}
-
-///|
-#derive(Debug, ToJson)
-pub(all) struct Fit {
-  slope : Double
-  intercept : Double
-  r2 : Double
-  min_x : Double
-  max_x : Double
-  n : Int32
-}
-
-///|
-#derive(Debug, ToJson)
-pub(all) struct Residual {
-  row : Int32
-  id : String
-  concentration : Double
-  observed : Double
-  predicted : Double
-  residual : Double
-}
-
-///|
-#derive(Debug, ToJson)
-pub(all) struct Estimate {
-  row : Int32
-  sample_id : String
-  response : Double
-  concentration : Double?
-  valid : Bool
-  flag : String
-}
-
-///|
-#derive(Debug, ToJson)
-pub(all) struct SampleQC {
-  sample_id : String
-  n_total : Int32
-  n_valid : Int32
-  mean : Double?
-  sd : Double?
-  rsd_percent : Double?
-  flags : Array[String]
-}
-
-///|
-#derive(Debug, ToJson)
-pub(all) struct Report {
-  fit : Fit
-  standards : Array[Residual]
-  samples : Array[Estimate]
-  quality : Array[SampleQC]
-  rsd_limit_percent : Double
-  min_replicates : Int32
-}
-
-///|
-fn checked_number(value : StringView, row : Int32) -> Result[Double, String] {
-  let x = @string.parse_double(value) catch {
-    _ => return Err("row \{row}: invalid number")
-  }
-  if !x.is_finite() {
-    Err("row \{row}: non-finite number")
-  } else {
-    Ok(x)
-  }
-}
-
-///|
-/// Strict CSV subset: no quoted/escaped cells, exact header, one record per line.
-pub fn parse_csv(text : String) -> Result[Array[Observation], String] {
-  let rows : Array[Observation] = []
-  let mut line_no = 0
-  for raw in text.split("\n") {
-    line_no += 1
-    let line = raw.to_owned().trim().to_owned()
-    if line_no == 1 {
-      if line != "kind,id,concentration,response" {
-        return Err("invalid header")
-      }
-      continue
-    }
-    if line == "" {
-      continue
-    }
-    let cells = line.split(",").collect()
-    if cells.length() != 4 {
-      return Err("row \{line_no}: expected four fields")
-    }
-    let kind = cells[0].to_owned().trim().to_owned()
-    let id = cells[1].to_owned().trim().to_owned()
-    if id == "" || id.contains("\"") || id.contains("\t") {
-      return Err("row \{line_no}: invalid id")
-    }
-    let concentration = cells[2].to_owned().trim()
-    let response = match checked_number(cells[3].to_owned().trim(), line_no) {
-      Ok(v) => v
-      Err(e) => return Err(e)
-    }
-    let x : Double? = match kind {
-      "standard" =>
-        match checked_number(concentration, line_no) {
-          Ok(v) =>
-            if v < 0.0 {
-              return Err("row \{line_no}: negative concentration")
-            } else {
-              Some(v)
-            }
-          Err(e) => return Err(e)
-        }
-      "sample" =>
-        if concentration != "" {
-          return Err("row \{line_no}: sample concentration must be blank")
-        } else {
-          None
-        }
-      _ => return Err("row \{line_no}: invalid kind")
-    }
-    rows.push({ kind, id, concentration: x, response, row: line_no, })
-  }
-  if rows.is_empty() {
-    return Err("no observations")
-  }
-  Ok(rows)
-}
-
-///|
 /// Compare in scaled decimal coordinates, reversing the numerator for a
 /// descending line. Neither the response nor the raw inverse is clamped.
 fn Line::classify(line : Line, point : Input) -> (Estimate, BigInt) {
@@ -234,13 +97,14 @@ pub fn analyze(
 }
 
 ///|
+/// Fit and summarize a CSV batch without discarding any original decimal digits.
 pub fn run_csv(
   text : String,
   rsd_limit_percent : Double,
   min_replicates : Int32,
 ) -> Result[Report, String] {
-  match parse_csv(text) {
-    Ok(rows) => analyze(rows, rsd_limit_percent, min_replicates)
+  match csv_inputs(text) {
+    Ok(rows) => process(rows, rsd_limit_percent, min_replicates)
     Err(e) => Err(e)
   }
 }
