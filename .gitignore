@@ -4,3 +4,8 @@ target/
 target
 .mooncakes/
 .moonagent/
+__pycache__/
+*.pyc
+coverage*.json
+web/dist/
+*.profraw
