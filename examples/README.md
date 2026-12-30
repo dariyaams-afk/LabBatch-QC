@@ -9,7 +9,7 @@
 | [parallel_qc.csv](parallel_qc.csv) | 浓度 mg/L，响应 a.u.，5%，3 次 | 交错的样品 A 三次有效，均值 1、SD 0.02、RSD 2%。B 的 RSD 为 33.333…%。C,复测共 3 次，9 越界，有效 2 次。D 全越界，blank 的 RSD 未定义，E 仅一次。 |
 | [known_line.csv](known_line.csv) | 5%，3 次 | 原版直线 y = 2x + 1。A 的均值 1.05，B 的原始外推值 4。 |
 | [negative_slope.csv](negative_slope.csv) | 10%，2 次 | 原版直线 y = −2x + 5，unknown 的均值 0.55。 |
-| [public/pb570.csv](public/pb570.csv) | 六个公开标准点，mg/L，570 nm | 仅校准，无未知样，无纯误差自由度。[来源、许可和改动](public/README.md)。 |
+| [public/pb570.csv](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/examples/public/pb570.csv) | 六个公开标准点，mg/L，570 nm | 仅校准，无未知样，无纯误差自由度。[来源、许可和改动](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/examples/public/README.md)。 |
 
 ```sh
 moon run cmd/main -- --file examples/uv_vis.csv --rsd 5 --min-replicates 3

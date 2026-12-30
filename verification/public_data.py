@@ -38,4 +38,3 @@ def dai_text(path):
     assert [Q(row[0]) for row in values[1:]] == list(range(6))
     return HEADER + "".join(f"standard,Pb-{i},{x},{y}\n"
                             for i, (x, y) in enumerate(values[1:]))
-

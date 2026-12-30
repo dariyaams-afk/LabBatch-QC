@@ -1,0 +1,5 @@
+import {
+  "dariyaams-afk/qc",
+}
+
+pkgtype(kind: "executable")
