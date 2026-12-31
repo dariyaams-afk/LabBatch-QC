@@ -5,7 +5,6 @@ import csv
 import json
 import hashlib
 import io
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -58,9 +57,12 @@ def run(project,env,*args):
 
 def replay(project,env,target):
     folder=project/"_build"/target/"debug/build"
-    suffix={"wasm":".wasm","wasm-gc":".wasm","js":".js","native":".exe" if os.name=="nt" else ""}[target]
+    suffix={"wasm":".wasm","wasm-gc":".wasm","js":".js","native":".exe"}[target]
     binary=folder/("spectrum_qc"+suffix)
-    if not binary.exists():
+    # rc3 also emits .exe on Ubuntu. Match verify.command's extensionless fallback.
+    if target=="native" and not binary.is_file():
+        binary=folder/"spectrum_qc"
+    if not binary.is_file():
         raise RuntimeError(f"{binary} not found after moon run: {list(folder.glob('*'))}")
     cmd={"wasm":["moonrun",str(binary),"--"],"wasm-gc":["moonrun",str(binary),"--"],
          "native":[str(binary)],"js":["node",str(binary)]}[target]
