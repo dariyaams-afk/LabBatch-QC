@@ -8,4 +8,5 @@ __pycache__/
 *.pyc
 coverage*.json
 web/dist/
+node_modules/
 *.profraw

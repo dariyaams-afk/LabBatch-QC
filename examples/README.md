@@ -1,9 +1,12 @@
 # 可复现实例
 
-从仓库根目录运行。除 public 下列明的一份公开校准表，以下输入均为项目自制的合成数据。例中阈值仅用于演示。每个文件一次拟合，请勿把不同波长或不同方法的标准直接拼在一起。
+从仓库根目录运行。public 下的资料来自三个注明 DOI 的公开数据集，其余输入均为合成数据。例中阈值仅用于演示。每个文件一次拟合，请勿把不同波长或不同方法的标准直接拼在一起。
 
 | 文件 | 设定 | 可独立核查的结果 |
 |---|---|---|
+| [Hg²⁺ 两批数据](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/examples/public/hg/README.md) | 公开 UV–Vis，未加标样及三种加标量各 3 次 | S2+3 的计入数随模型从 0/3 变为 3/3。查看整水平留出结果再判断。 |
+| [SERS 加标水样](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/examples/public/sers/README.md) | 3 批 × 7 个基底，每基底 5 个位置 | 按基底平均，用对数浓度拟合。全部为已知加标，未声称有未知样。 |
+| [edge_wls.csv](edge_wls.csv) | 合成 WLS，权重 1、2、1 | 同一显示值的端点、内部与外推结果分别保留，用 `--model wls` 运行。 |
 | [uv_vis.csv](uv_vis.csv) | 浓度 mg/L，吸光度无量纲，5%，3 次 | 直线 y = 0.1x + 0.1。UV-01 共 3 次有效，均值 0.753333… mg/L。两端响应 0.100 与 0.300 有效。0.099 与 0.301 保留并排除。 |
 | [fluorescence.csv](fluorescence.csv) | 荧光猝灭，浓度 µmol/L，强度 a.u.，5%，3 次 | 负斜率 −167.5，4 个水平各 2 次。总残差平方和 35，纯误差 32，失拟 3。FL-02 的 1008 低于浓度下界，650 保留，FL-03 的 470 超过上界。 |
 | [parallel_qc.csv](parallel_qc.csv) | 浓度 mg/L，响应 a.u.，5%，3 次 | 交错的样品 A 三次有效，均值 1、SD 0.02、RSD 2%。B 的 RSD 为 33.333…%。C,复测共 3 次，9 越界，有效 2 次。D 全越界，blank 的 RSD 未定义，E 仅一次。 |

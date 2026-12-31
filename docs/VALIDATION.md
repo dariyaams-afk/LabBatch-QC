@@ -1,4 +1,81 @@
-# 可复现验证记录
+# 0.3.0 验证矩阵与性能
+
+以下是 2026-12-31 北京时间在本机运行的证据。远程状态只看[提交对应的 GitHub Actions](https://github.com/dariyaams-afk/LabBatch-QC/actions/workflows/ci.yml)和[注册表](https://mooncakes.io/docs/dariyaams-afk/qc)。本地回环服务只验证归档和消费路径。文末保留历史测量，不能据此认定其他提交的结果。
+
+~~~sh
+moon version --all
+moon check --deny-warn
+moon build
+moon test
+moon fmt --check
+python3 verification/gate.py --clean --cases 16
+~~~
+
+完整复核另按[网页测试说明](../web/README.md)准备浏览器与锁定依赖，给上述脚本增加 `--full`。原工作簿参数和验证原理见[验证入口](../verification/README.md)。
+
+## 本地记录
+
+Windows 11 x64 10.0.26200，moonc v1.0.0-rc3+59b6157b9、moon / moonrun 0.1.20261218、MSVC x64、Node 24.19.0、Python 3.14.8。以 [45fb2a1](https://github.com/dariyaams-afk/LabBatch-QC/commit/45fb2a172666c1f4cf09fdb049e75ea8e42ce45d) 为兼容基线。
+
+| 目标 | Debug | Release | 独立消费工程 Debug |
+|---|---:|---:|---:|
+| Wasm | 86/86 | 86/86 | 4/4 |
+| Wasm GC | 86/86 | 86/86 | 4/4 |
+| JS | 86/86 | 86/86 | 4/4 |
+| Native | 86/86 | 86/86 | 4/4 |
+
+同一套 86 项具名测试跨平台重放，含原有 51 项和新增 35 项。独立消费工程另有 4 项。下面的对照次数不加入这两个测试数。
+
+| 验证面 | 核对内容 | 独立入口 |
+|---|---|---|
+| API 与基线 | 12 个原测试文件摘要、15 条既有公开签名、6 个可构造结构。两版 Native 对 5 个示例和 128 个随机 OLS 输入的 266 份 JSON/CSV 字节一致 | [compatibility.py](../verification/compatibility.py) |
+| OLS 和 WLS | 首轮全流程每种构建各 12 个固定种子随机批次，另测定向反例与公开数据。数值容差 1 ULP，观测最大 0 ULP。区间位置和标志逐项相等 | [verify.py](../verification/verify.py)、[weighted.py](../verification/weighted.py)、[independent.py](../verification/independent.py) |
+| 留出与区间 | 24 个随机输入及 4 个公开数据模型合计 178 次逐折暴力重拟合，每个后端和模式重放。区间另以有理数检查方向、相邻浮点和不可计算原因。t 表逐项核对 | [levels.py](../verification/levels.py)、[intervals.py](../verification/intervals.py)、[分布与模拟](INTERVAL.md) |
+| UV–Vis | 60 组原表数值对照，2 批各 18 条标准读数、3 条未加标测定、9 条加标测定。4 个模型运行共 24 次按水平重拟合 | [原表与误差](../examples/public/hg/README.md) |
+| SERS | 原始 105 条积分重算，按基底平均为 21 个已知标准。Decimal 与公开表最大绝对差约 1.15×10⁻¹¹。独立 MoonBit 消费工程约 5.46×10⁻¹² | [原始窗口](../examples/public/sers/README.md)、[独立消费脚本](../verification/downstream.py) |
+| 可复核输出 | 10 个内置批次各 3 份常规报告，共 30 份，另检验 SVG 坐标与 43/46 列。Chrome 实测断网及本地子路径，分别对 46 个实际下载文件复核 Wasm CLI 字节 | [examples.py](../verification/examples.py)、[e2e.cjs](../web/e2e.cjs) |
+| 故障注入 | 检出 24/24 个有针对性的变异，编译异常或进程崩溃不能算断言。前后未注入套件均通过 | [mutations.py](../verification/mutations.py) |
+| 资源与诊断 | Wasm、Native、Node 三个文件入口实测 16 MiB、超出一字节、行数、恶意文本、非法 UTF-8、管道、保留现有文件及精确通分上限 | [resources.py](../verification/resources.py) |
+| 源码包 | 连续两次打包 SHA-256 相同。逐项核对 66 个归档文件、真实临时注册表安装、README 提取编译与四模块消费 | [package_check.py](../verification/package_check.py)、[独立工程](../downstream/README.md) |
+
+### 让错误确实发生
+
+在临时副本把十进制工作区比较改成直接比较 Double，编译并输入 [edge_wls.csv](../examples/edge_wls.csv)。错误版本将六条全部计入。恢复整数比较后，只计入第 6、7、8、9 行。第 5 和 10 行分别位于下界外和上界外。这个反例是人为引入的缺陷，不归咎于 0.2.0。真实 0.1.0 端点误判另有[早期 CLI 输出](../tests/regression/baseline_0a27564.json)。保留故障版与还原版的实际 JSON 及各次完整断言日志可运行
+
+~~~sh
+python3 verification/mutations.py --logs _build/fault-evidence
+~~~
+
+### 覆盖量为什么有几个数字
+
+在根目录运行 `moon coverage clean`、`moon test --enable-coverage`、`moon coverage analyze -- -f cobertura -o _build/coverage.xml`。默认 Wasm 的 Cobertura 报告给出 **963 / 1053 个可插桩行，91.45%**。同一记录的 `full_summary` 为 1291 / 1410 个插桩位置，`moon coverage analyze` 的文本视图列出 12 个文件的 55 个未覆盖行提示。三种输出的计数单位与定位方法不同，不能相减或加总。
+
+* 进程入口、文件系统与退出码由外部 CLI、浏览器及安装检查执行，默认单测插桩不会合并其他进程的命中。JS 独有桥接层、Wasm GC 文件错误分支和独立模块同样不在上述覆盖分母里。
+* 极端输入的文件长度、超行数等由 [resources.py](../verification/resources.py) 从进程外验证。数值解析的防御分支、不可达的正宽度不变量、诊断展示和极端 MAE 通分失败仍有未覆盖情况。没有声称全路径可达或完备证明。
+
+## Native Release 端到端实测
+
+~~~sh
+moon build --target native --release
+python3 verification/benchmark.py --baseline /path/to/0.2.0/main --repeats 7
+~~~
+
+[基准脚本](../verification/benchmark.py)生成三个标准点和每组五条交错的合成样品。每种模式先核对完整输出，再轮换顺序启动七个新进程。包含启动、读 CSV、校准、分组、序列化、实际创建普通 JSON 文件与退出，不含编译、数据生成及父进程读回校验。时间取中位数，内存取七次 OS 高水位的最大值。Windows 使用 PeakWorkingSetSize，MiB=2²⁰ 字节。WLS 的相对权重是 1、4、2，拟合的是同一完美直线；这是端到端导出成本实验，不反映任意复杂标曲的性能。
+
+| 样品行 | 0.2.0 OLS，ms / MiB | 0.3.0 OLS，ms / MiB | 0.3.0 WLS，ms / MiB |
+|---:|---:|---:|---:|
+| 100 | 30.88 / 8.73 | 32.06 / 8.77 | 34.63 / 8.81 |
+| 1,000 | 62.00 / 12.63 | 61.35 / 8.91 | 61.30 / 8.93 |
+| 10,000 | 440.72 / 56.32 | 332.29 / 16.37 | 335.60 / 16.37 |
+| 50,000 | 2074.75 / 247.29 | 1637.87 / 49.22 | 1651.95 / 49.38 |
+
+5 万样品行、1 万个交错组。两个 OLS 输出均为 19,788,204 字节，SHA-256 均为 `7cd79052b361ac312dba17060ef7b5288748101d44219c55af8fccc49c748efa`。在此平台，分块序列化后的 OLS 进程峰值降低约 80%。小批次的时间差可能由进程启动、磁盘与系统负载主导，不声称全面提速。分块只减少额外 JSON 对象树，输入和审计仍在内存中。不能把这些数字当作网页或标准输出性能，也不与下方旧版写入空设备的记录比较。
+
+---
+
+# 历史记录 · 0.2.0 开发期的 420c9b9
+
+下文来自当时的开发快照，用于保留原有记录。版本、测试数量、路径行为和性能口径以当时提交为准。
 
 ## 实测代码快照
 

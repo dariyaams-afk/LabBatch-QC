@@ -3,7 +3,7 @@ from fractions import Fraction as Q
 from itertools import combinations
 from decimal import Decimal, localcontext
 from collections import defaultdict
-from math import isfinite, ulp
+from math import isfinite
 import csv
 import io
 
@@ -41,14 +41,55 @@ def solve(points):
                 df_lack_of_fit=dlo, levels=len(levels))
 
 
-def parse(text):
+def solve_wls(points, raw):
+    """Rational projection after centering, independent of the integer normal equations."""
+    w = [Q(x) for x in raw]
+    assert all(v > 0 for v in w) and len(w) == len(points)
+    n = len(points)
+    denom = sum(w)
+    rows = [(x, y, weight * n / denom) for (x, y), weight in zip(points, w, strict=True)]
+    mx = sum(x * z for x, _, z in rows) / n
+    my = sum(y * z for _, y, z in rows) / n
+    a = sum(z * (x - mx) * (y - my) for x, y, z in rows) / sum(z * (x - mx)**2 for x, _, z in rows)
+    b = my - a * mx
+    residuals = [y - (a*x + b) for x, y, _ in rows]
+    sse = sum(z * r*r for r, (_, _, z) in zip(residuals, rows, strict=True))
+    r2 = 1 - sse / sum(z * (y-my)**2 for _, y, z in rows)
+    assert sum(z * r for r, (_, _, z) in zip(residuals, rows)) == 0
+    assert sum(x * z * r for r, (x, _, z) in zip(residuals, rows)) == 0
+    levels = defaultdict(list)
+    for x, y, weight in rows:
+        levels[x].append((y, weight))
+    # Compare to a second decomposition, directly around the per-level means.
+    pe = lack = Q(0)
+    for x, values in levels.items():
+        s = sum(z for y, z in values)
+        m = sum(y*z for y, z in values) / s
+        pe += sum(z * (y - m)**2 for y, z in values)
+        lack += s * (m - (a*x+b))**2
+    assert pe + lack == sse
+    dpe, dlo = n - len(levels), len(levels)-2
+    f = lack * dpe / (pe * dlo) if pe and dpe and dlo else None
+    return dict(slope=a, intercept=b, r2=r2, residuals=residuals, sse=sse,
+                residual_sd=sqrt_q(sse/(n-2)), pure_error_ss=pe, lack_of_fit_ss=lack,
+                lack_of_fit_f=f, df_pure_error=dpe, df_lack_of_fit=dlo, levels=len(levels))
+
+
+def parse(text, weights=None):
     reader = csv.reader(io.StringIO(text.lstrip("\ufeff"), newline=""), skipinitialspace=True)
-    assert [v.strip() for v in next(reader)] == ["kind", "id", "concentration", "response"]
+    expected = ["kind", "id", "concentration", "response"] + ([] if weights is None else ["weight"])
+    assert [v.strip() for v in next(reader)] == expected
     standards, samples = [], []
     for row in reader:
         if not row or not any(field.strip() for field in row):
             continue
-        kind, name, x, y = (v.strip() for v in row)
+        assert len(row) == len(expected)
+        kind, name, x, y = (v.strip() for v in row[:4])
+        if weights is not None:
+            if kind == "standard":
+                weights.append(row[4].strip())
+            else:
+                assert not row[4].strip()
         if kind == "standard":
             standards.append((reader.line_num, name, Q(x), Q(y)))
         else:
@@ -81,18 +122,39 @@ class Check:
         if expected is None:
             assert actual is None, (label, actual, expected)
             return
-        ref = float(expected)
-        assert actual is not None and isfinite(actual) and isfinite(ref), (label, actual, ref)
+        try:
+            ref = float(expected)
+        except OverflowError:
+            ref = float("inf")
+        if not isfinite(ref) or (not ref and expected):
+            assert actual is None, (label, actual, "expected absence")
+            return
+        assert actual is not None and isfinite(actual), (label, actual, ref)
         error = abs(float(actual)-ref)
-        distance = error/ulp(ref)
+        # Adjacent spacings differ at powers of two. Compare representable
+        # steps directly, merging the two signed encodings of zero.
+        import struct
+        def ordered(x):
+            bits = struct.unpack(">Q", struct.pack(">d", abs(x)))[0]
+            return -bits if x < 0 else bits
+        distance = abs(ordered(float(actual)) - ordered(ref))
         if distance > self.max_ulp:
             self.max_ulp, self.worst = distance, label
         self.max_abs = max(self.max_abs, error)
         assert distance <= 1, (label, actual, ref, distance)
 
     def verify(self, text, batch, limit, count, label):
-        standards, samples = parse(text)
-        model = solve([(x, y) for _, _, x, y in standards])
+        weighted = "weighting" in batch["trace"]
+        weights = [] if weighted else None
+        standards, samples = parse(text, weights)
+        pts = [(x, y) for _, _, x, y in standards]
+        if weighted:
+            assert batch["schema_version"] == "0.3.0"
+            assert batch["trace"]["weighting"] == dict(model="wls", weights=weights, normalization="mean_one")
+            model = solve_wls(pts, weights)
+        else:
+            assert batch["schema_version"] == "0.2.0"
+            model = solve(pts)
         a, b = model["slope"], model["intercept"]
         lo, hi = min(p[2] for p in standards), max(p[2] for p in standards)
 
@@ -120,7 +182,20 @@ class Check:
         totals, groups = defaultdict(int), defaultdict(list)
         for (row, name, y), result, trace in zip(samples, batch["samples"], batch["trace"]["decisions"], strict=True):
             estimate = (y-b)/a
-            ok = lo <= estimate <= hi
+            raw = (float(y) - float(fit["intercept"])) / float(fit["slope"])
+            inside = lo <= estimate <= hi
+            position = ("below_range" if estimate < lo else "above_range" if estimate > hi
+                        else "lower_endpoint" if estimate == lo else "upper_endpoint" if estimate == hi
+                        else "interior")
+            assert trace["position"] == position, (label, row, trace, position)
+            changed = (float(lo) <= raw <= float(hi)) != inside
+            assert trace["classification_changed"] == changed
+            flag = ("non_finite" if not isfinite(raw) else "out_of_range" if not inside
+                    else "numeric_underflow" if estimate and float(estimate) == 0 else "ok")
+            ok = flag == "ok"
+            reason = (flag if flag in {"non_finite","numeric_underflow"} else "exact_extrapolation" if not inside
+                      else "roundoff_recovered" if changed else "rounded_inverse" if float(estimate) != raw else "in_range")
+            assert trace["reason"] == reason, (label, row, trace, reason)
             assert result["row"] == trace["row"] == row and result["sample_id"] == name
             test(f"{row}/response", result["response"], y)
             test(f"{row}/raw", result.get("concentration"),
@@ -128,7 +203,7 @@ class Check:
             test(f"{row}/estimate", trace.get("estimate"), estimate)
             test(f"{row}/used", trace.get("used"), estimate if ok else None)
             assert result["valid"] == ok, (row, y, estimate, result)
-            assert result["flag"] == ("ok" if ok else "out_of_range")
+            assert result["flag"] == flag
             totals[name] += 1
             if ok:
                 groups[name].append(estimate)

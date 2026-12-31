@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@@HASH@@'; worker-src blob:; style-src 'unsafe-inline'; frame-src blob:; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>LabBatch QC · 实验批次复核</title>
+<style>@@STYLE@@</style>
+</head>
+<body>
+<svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+ <symbol id="up" viewBox="0 0 24 24"><path d="M4 15v5h16v-5M12 16V4M7 9l5-5 5 5"/></symbol>
+ <symbol id="down" viewBox="0 0 24 24"><path d="M4 16v4h16v-4M12 3v12l-5-5m5 5 5-5"/></symbol>
+ <symbol id="file-icon" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8M8 17h5"/></symbol>
+ <symbol id="gear" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+ <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+ <symbol id="search-icon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></symbol>
+ <symbol id="list-icon" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+ <symbol id="curve-icon" viewBox="0 0 24 24"><path d="M4 3v17h17M8 15l10-9"/><circle cx="10" cy="10" r="1"/><circle cx="16" cy="14" r="1"/></symbol>
+</defs></svg>
+<header class="top">
+ <div class="brand"><button class="flat mobile" id="menu" aria-label="批次列表"><svg><use href="#list-icon"/></svg></button>
+ <svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10"/><path d="M13 7h10m-8 0v8L8 26q-.5 2 2 2h16q2.5 0 2-2l-7-11V7M12 20q5 3 12-1"/><circle cx="19" cy="24" r="1"/></svg>
+ <strong>LabBatch<span> QC</span></strong><span class="version">0.3.0</span></div>
+ <nav><span class="private"><svg><use href="#lock"/></svg>本机计算，不上传数据</span><button class="flat" id="help" aria-label="使用说明">使用说明</button>
+ <button id="paste">粘贴 CSV</button><button class="primary" id="upload"><svg><use href="#up"/></svg>导入 CSV</button><input type="file" id="file" accept=".csv,text/csv,text/plain" multiple hidden></nav>
+</header>
+<div id="shade" hidden></div>
+<div class="layout">
+ <aside id="library">
+  <div class="row"><h2>批次列表</h2><button class="flat mobile" id="hide-menu">关闭</button></div>
+  <label class="search"><svg><use href="#search-icon"/></svg><input type="search" id="find-batch" placeholder="查找批次" aria-label="查找批次"></label>
+  <select id="batch-filter" aria-label="批次筛选"><option value="all">全部批次</option><option value="user">本地导入</option><option value="real">公开实验与标曲</option><option value="demo">合成示例</option><option value="review">已计算 · 需复核</option><option value="error">计算出错</option></select>
+  <div id="batches-list"></div>
+  <button class="flat" id="clear" hidden>清除本地批次</button>
+  <div class="foot"><span class="engine"><i></i>MoonBit 计算核心</span><p>可拖入多个 CSV。关闭页面后不保留本地批次。</p><button class="link" id="licence-btn">来源与许可声明</button></div>
+ </aside>
+ <main id="main">
+  <div class="headline">
+   <div class="name"><div id="context"></div><h1 id="title">实验批次复核</h1></div>
+   <div class="toolbar">
+    <button id="edit"><svg><use href="#file-icon"/></svg>原始数据</button>
+    <button id="open-settings"><svg><use href="#gear"/></svg>参数</button>
+    <button id="report" disabled>预览报告</button>
+    <div class="popup"><button class="primary" id="export" aria-expanded="false" aria-controls="choices" disabled><svg><use href="#down"/></svg>导出<span>⌄</span></button>
+     <div id="choices" hidden><button data-format="html" id="save-html">HTML 图文报告</button><button data-format="csv" id="save-csv">CSV 逐行复核</button><button data-format="json" id="save-json">JSON 完整记录</button></div>
+    </div>
+   </div>
+  </div>
+  <div id="summary-line"><span id="state" role="status" aria-live="polite">正在准备本地计算</span><button id="provenance" class="link" hidden>原表核验</button><button id="focus" hidden></button></div>
+  <div id="status" class="panel" hidden><h2 id="message"></h2><p id="reason"></p><button id="fix" hidden>定位原行</button><button id="retry" hidden>重新计算</button></div>
+  <div id="results" hidden>
+   <section class="panel charts">
+    <div class="chart-head row">
+     <div class="row left"><h2>标准曲线</h2><span id="model-tag" class="tag"></span><span id="formula" class="number"></span></div>
+     <div id="compare" class="seg" aria-label="切换案例模型"><button data-model="ols" title="载入同批四列原始输入">OLS 等权</button><button data-model="wls" title="载入同批五列敏感性分析输入">WLS 加权</button></div>
+    </div>
+    <div class="chart-grid">
+     <figure><figcaption><b id="response-label">实测响应</b><small><i class="dot"></i>标准点 <i class="line"></i>拟合直线</small></figcaption><div class="plot" id="calibration"></div><div class="axis"></div></figure>
+     <figure><figcaption><b>标准点残差</b><small><i class="dot orange"></i>实测 − 拟合</small></figcaption><div class="plot" id="residuals"></div><div class="axis"></div></figure>
+    </div>
+    <div id="metrics"></div>
+    <div class="chart-foot row"><span id="warning"></span><div class="row cv-tools"><button id="validate" class="link">整水平留出</button><button id="standards" class="link">核对标准点与权重 →</button></div></div>
+   </section>
+   <section class="panel groups" id="samples">
+    <div class="row group-head"><h2>平行样质控 <span id="group-count"></span></h2>
+     <div class="row controls"><label class="search"><svg><use href="#search-icon"/></svg><input type="search" id="find" aria-label="样品 ID" placeholder="搜索样品 ID"></label><select id="filter" aria-label="筛选样品"><option value="all">全部样品</option><option value="review">需复核</option><option value="excluded">含无效测定</option><option value="high">RSD 超限</option><option value="few">有效复测不足</option><option value="clear">未触发规则</option></select></div>
+    </div>
+    <div class="scroll"><table id="groups"><thead><tr><th>样品 ID</th><th>计入 / 总数</th><th id="mean-unit">均值</th><th>样本 SD</th><th>RSD (%)</th><th>复核提示</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    <p id="empty" hidden>没有符合筛选条件的样品。</p><footer class="row"><span id="rule"></span><span id="page"></span></footer>
+   </section>
+   <div id="source-line"></div>
+  </div>
+ </main>
+</div>
+<dialog id="settings">
+ <form id="config" autocomplete="off">
+  <div class="row"><h2>标曲与质控参数</h2><button class="close" type="button" data-close>×</button></div>
+  <div class="fields">
+   <label>拟合方式<select id="model"><option value="ols">OLS · 四列等权</option><option value="wls">WLS · 五列显式加权</option></select></label>
+   <label>标曲标识<input id="curve" required maxlength="128"></label>
+   <label>浓度单位<input id="xu" maxlength="64"></label><label>响应单位<input id="yu" maxlength="64"></label>
+   <label>RSD 上限 (%)<input id="limit" required inputmode="decimal"></label><label>最少有效次数<input id="minimum" required inputmode="numeric"></label>
+  </div>
+  <label>批次说明<textarea id="note" rows="4" maxlength="512"></textarea></label>
+  <p class="muted">WLS 要求每条标准行都提供正权重。未知样的浓度和权重须留空。切换此参数不会改写 CSV。</p>
+  <div class="row"><button type="button" id="reset">恢复初始值</button><button class="primary" id="run">应用并计算</button></div>
+ </form>
+</dialog>
+<dialog id="editor" class="wide">
+ <div class="row"><h2 id="editor-title">查看与编辑 CSV</h2><button class="close" data-close>×</button></div>
+ <div class="row"><label>拟合方式<select id="input-model"><option value="ols">OLS · 四列</option><option value="wls">WLS · 五列</option></select></label><code id="header-guide"></code></div>
+ <p id="editor-hint" class="alert" hidden></p>
+ <div class="editor"><pre id="lines" aria-hidden="true"></pre><textarea id="text" aria-label="CSV 文本" spellcheck="false" wrap="off" autocomplete="off"></textarea></div>
+ <p class="muted">编辑内置案例将创建本地副本。原始输入未经公式防护，请用文本编辑器核对不可信的 CSV。</p>
+ <div class="row"><button id="source-out">另存输入 CSV</button><button id="apply" class="primary">应用并计算</button></div>
+</dialog>
+<dialog id="validation" class="wide">
+ <div class="row"><h2>整浓度水平留出验证</h2><button class="close" data-close>×</button></div>
+ <p>每次移走一个浓度的全部标准读数，用其余浓度重新拟合并反算被移走的标准。未知样不参与。原标曲两端单列，内部 MAE 按读数等权计算。</p>
+ <div id="validation-result" role="status"></div>
+ <div class="row"><small class="muted" id="validation-note"></small><button id="save-validation">导出当前模型验证 JSON</button></div>
+</dialog>
+<dialog id="detail" class="wide"><div class="row"><h2 id="detail-title"></h2><button class="close" data-close>×</button></div><p id="detail-info"></p><div id="trace"></div></dialog>
+<dialog id="paper"><div class="row"><h2>完整报告</h2><div class="row"><button data-format="html" class="primary">保存 HTML</button><button class="close" data-close>×</button></div></div><iframe id="preview" sandbox="allow-same-origin" title="MoonBit 图文报告"></iframe></dialog>
+<dialog id="guide"><div class="row"><h2>使用与复核</h2><button class="close" data-close>×</button></div>
+ <h3>导入一条标曲对应的一个批次</h3><p>每份 CSV 使用 UTF-8，网页限 1 MiB、5,000 行，最多保留 8 个本地批次。默认 OLS 表头如下。</p><code>kind,id,concentration,response</code>
+ <p>每条 standard 填写浓度和响应，至少三条标准、两个非负浓度水平。sample 浓度留空，同 ID 为一组。WLS 需选择加权并追加 weight 列，标准行填正数，样品行留空。网页不会猜测权重。</p>
+ <h3>如何判断一条结果是否可信</h3><p>先检查标曲、残差及失拟，再看每组的有效次数和 RSD。外推保留估计并排除出统计。只有一次测定时没有样本 SD，均值为零时没有 RSD。区间判定依据原始十进制值。数字显示可舍入。</p>
+ <p>点击图上的点或样品行可回到原始记录。筛选只影响表格视图，导出涵盖当前完整批次。演示阈值不代表行业规定。本工具不提供诊断或合规结论。</p>
+ <h3>数据留在浏览器内存中</h3><p>关闭页面前请保存需要的报告。导出文件含原始数据，分享前请核对权限。大批次请使用命令行。内置案例的来源与变更详见许可声明。</p>
+</dialog>
+<dialog id="origin"><div class="row"><h2>公开实验与复算口径</h2><button class="close" data-close>×</button></div><div id="origin-info"></div></dialog>
+<div id="drop" hidden>放开以导入本地 CSV</div><div id="toast" role="status" hidden></div>
+<script type="application/json" id="batches">@@BATCHES@@</script>
+<script type="text/plain" id="compiled">@@MODULE@@</script>
+<script type="text/plain" id="notices">@@LICENSE@@</script>
+<script>@@SCRIPT@@</script>
+</body></html>

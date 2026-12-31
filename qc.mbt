@@ -13,6 +13,14 @@ fn process(
   if curve_id.trim() == "" || curve_id.any(c => c.to_int() < 32) {
     return Err("invalid curve identifier")
   }
+  if curve_id.length() > 128 ||
+    x_unit.length() > 64 ||
+    y_unit.length() > 64 ||
+    note.length() > 512 {
+    return Err(
+      "metadata too long: curve 128, unit 64, note 512 UTF-16 code units",
+    )
+  }
   for label in [x_unit, y_unit, note] {
     if label.any(c => c.to_int() < 32) {
       return Err("unexpected control character in unit or note")
@@ -40,6 +48,7 @@ fn process(
   }
   let line = base.expand(places)
   let standards = []
+  let weights = []
   let samples = []
   let decisions = []
   let groups : Map[String, Repeats] = Map([])
@@ -47,6 +56,9 @@ fn process(
   for point in inputs {
     let p = point.observation
     if p.kind == "standard" {
+      if point.weight is Some(w) {
+        weights.push(w.text)
+      }
       match base.residual(point) {
         Ok(r) => standards.push(r)
         Err(e) => return Err(e)
@@ -82,6 +94,11 @@ fn process(
     records: inputs.map(p => p.source_record()),
     decisions,
     diagnostics: base.diagnostics(inputs),
+    weighting: if weights.is_empty() {
+      None
+    } else {
+      Some({ model: "wls", weights, normalization: "mean_one", })
+    },
   }
   Ok({ report, trace, })
 }

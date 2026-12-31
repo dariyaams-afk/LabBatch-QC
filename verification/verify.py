@@ -22,12 +22,12 @@ CASES = [
 ]
 
 
-def command(target, release):
+def command(target, release, package="cmd/main"):
     suffix = {"js": ".js", "native": ".exe"}.get(target, ".wasm")
-    folder = ROOT / "_build" / target / ("release" if release else "debug") / "build/cmd/main"
-    path = folder / ("main" + suffix)
+    folder = ROOT / "_build" / target / ("release" if release else "debug") / "build" / package
+    path = folder / (Path(package).name + suffix)
     if target == "native" and not path.is_file():
-        path = folder / "main"
+        path = folder / Path(package).name
     if not path.is_file():
         raise FileNotFoundError(f"build the CLI first with moon build --target {target}"
                                 + (" --release" if release else ""))
@@ -53,7 +53,7 @@ def parse_result(content):
     result = json.loads(content, parse_constant=reject)
     # Re-encoding with allow_nan=False also catches overflow such as 1e9999.
     json.dumps(result, allow_nan=False)
-    assert result["schema_version"] == "0.2.0"
+    assert result["schema_version"] == ("0.3.0" if "weighting" in result["trace"] else "0.2.0")
     assert len(result["trace"]["records"]) == len(result["standards"]) + len(result["samples"])
     return result
 
@@ -81,7 +81,7 @@ def random_case(rng, case):
 def smoke(cmd, target):
     example = (ROOT / "examples/known_line.csv").read_text(encoding="utf-8")
     assert parse_result(invoke(cmd))["quality"][0]["n_valid"] == 2
-    assert "LabBatch-QC 0.2.0" in invoke(cmd, "--version")
+    assert "LabBatch-QC 0.3.0" in invoke(cmd, "--version")
     assert "--file" in invoke(cmd, "--help")
     expected = parse_result(invoke(cmd, example, "5", "3"))
     assert expected == parse_result(invoke(cmd, "--text", example, "--rsd", "5", "--min-replicates", "3"))

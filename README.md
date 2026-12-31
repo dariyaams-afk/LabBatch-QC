@@ -1,108 +1,93 @@
 # LabBatch-QC
 
-[![GitHub Actions](https://github.com/dariyaams-afk/LabBatch-QC/actions/workflows/ci.yml/badge.svg)](https://github.com/dariyaams-afk/LabBatch-QC/actions/workflows/ci.yml) · [Mooncakes](https://mooncakes.io/docs/dariyaams-afk/qc) · [Apache-2.0](LICENSE) · [数值约定](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/NUMERICS.md) · [English quick start](#english-quick-start)
+[![GitHub Actions](https://github.com/dariyaams-afk/LabBatch-QC/actions/workflows/ci.yml/badge.svg)](https://github.com/dariyaams-afk/LabBatch-QC/actions/workflows/ci.yml)　[Mooncakes](https://mooncakes.io/docs/dariyaams-afk/qc)　[Apache-2.0](LICENSE)　[English](#english)
 
-**一张 CSV，查清每次测定为什么被计入，为什么需要复核。** LabBatch-QC 是用 MoonBit 编写的离线实验批次工具库和命令行程序。它拟合带截距标曲，记录每个标准点的残差，反算未知样，按样品汇总有效复测，再导出 JSON、可编辑 CSV 或含图表的 HTML。计算和导出均不需网络，也不上传实验数据。
+**三次读数都很接近，为什么一条也不能计入？** LabBatch-QC 用 MoonBit 将原始测量、标曲、反算、平行样质控和可打印报告连在一起。回到每一行，能看到模型、估计值、是否计入以及原因。
 
-假设一条 UV–Vis 标曲是 y = 0.1x + 0.1，浓度范围为 0–2 mg/L。0.100 是下端点，0.099 已经在区间外。旧版曾把前者反算为 −4.16×10⁻¹⁶ 并误删出有效统计。新版保留每次直接反算，用输入的十进制数字精确判定区间，不给工作范围添加固定余量。
+**[下载单文件复核台](https://github.com/dariyaams-afk/LabBatch-QC/raw/refs/heads/main/web/LabBatch-QC.html)**　[文件页](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/web/LabBatch-QC.html)　[构建与 Pages 部署](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/web/README.md)　[实验来源](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/examples/public/hg/README.md)　[90 秒演示](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/DEMO.md)
 
-## 五分钟跑通
+首次体验无需安装。本地检出直接打开 `web/LabBatch-QC.html`，下载后双击 HTML，选 **Hg²⁺ 测定 · 样品 S2**，点页首 **S2+3**，再打开 **OLS / WLS 留出对照**。浏览器运行实际编译的 MoonBit 模块，无远程计算、分析埋点或云端存储。网页和 CLI 共用导出器。源码版本 0.3.0，注册表可用版本以模块页为准。
 
-按[官方安装指南](https://www.moonbitlang.com/download/)安装工具链。需要 **moonc ≥ 1.0.0-rc3**。首选 Wasm，无需外部 Mooncakes 依赖。下列命令在 Bash 与 PowerShell 中均可逐行执行。
+| 同一批公开 UV–Vis 读数 | OLS 等权 | WLS 显式加权 |
+|---|---:|---:|
+| S2 原样均值，mg/L | 2.32780 | 2.18992 |
+| 加标 3 mg/L 后计入 | **0 / 3** | **3 / 3** |
+| 整水平留出内部 MAE，mg/L | **0.18796** | **0.25878** |
+
+额外计入的三条读数不足以证明模型更准。S2 的加权留出误差更大，另一批 S1 却更小。两批都需要复核失拟。[Fadhilah 等的原始工作簿](https://doi.org/10.17632/b2g644nf5z.1)中，S2 加标标签存在冲突，案例保留原标签和两张表的单元格地址。WLS 仅用另一批标准点的重复性估计权重做敏感性分析。未知样真值没有公开。数据按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 转录和重绘。
+
+![复核台中的整水平留出对照](https://raw.githubusercontent.com/dariyaams-afk/LabBatch-QC/main/docs/images/holdout.png)
+
+## 五分钟复现
+
+安装 [MoonBit](https://www.moonbitlang.com/download/)，要求 moonc ≥ 1.0.0-rc3。核心没有第三方依赖。在仓库根目录执行以下命令，Windows 可将 `python3` 换成 `py`。
 
 ~~~sh
-git clone https://github.com/dariyaams-afk/LabBatch-QC.git
-cd LabBatch-QC
 moon version --all
 moon check --deny-warn
 moon build
 moon test
-moon run examples/import_demo
-moon run cmd/main -- --file examples/uv_vis.csv --rsd 5 --min-replicates 3 --curve-id UV-A --x-unit mg/L --y-unit Abs --format html --out uv-check.html
+python3 verification/hg_source.py
+python3 verification/case_study.py --out _build/hg-review
 ~~~
 
-用浏览器打开当前目录下的 `uv-check.html`。先看“平行样质控”，点击样品 ID 跳到原始测定，最后展开底部的 CSV 行。已有同名文件时程序拒绝覆盖，请指定新文件名。命令行中的 `--` 分隔 Moon 与应用自己的选项。
+打开 `_build/hg-review/hg_s2.html` 和 `hg_s2_wls.html`。查看第 29–31 行的 0.536、0.534、0.537 三次原始吸光度和反算决策。在 `comparison.json` 核对 24 次整水平留出。输出目录需为新目录。命令默认离线使用原始单元格摘录，`python3 verification/hg_source.py --download` 可联网核查原始工作簿的 SHA-256 和全部 60 组格值。
 
-| 合成 UV–Vis 样品 | 计入 / 总数 | 可核查的结果 |
-|---|---:|---|
-| UV-01 | 3 / 3 | 均值 0.753333… mg/L，RSD 约 2.03%，不触发分组规则 |
-| 端点,复测 | 2 / 2 | 0.100 与 0.300 均在区间内。平均 1，样本 SD 为 √2，同时提示欠测与 RSD 超限 |
-| UV-low、UV-high | 各 0 / 1 | 0.099 与 0.301 分别低于、超过浓度边界，保留行和反算结果，不报告组均值 |
-| UV-single | 1 / 1 | 均值 1.4 mg/L。缺少样本 SD 与 RSD，提示欠测 |
+另有[顶空 SERS 加标水样](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/examples/public/sers/README.md)，从三个工作簿的 105 个空间测点重算积分，按基底平均为 21 个已知标准。`python3 verification/sers.py` 比较浓度轴和对数浓度轴在整批留出时的响应误差。还有 [Dai 的六点 Pb²⁺ 表](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/examples/public/README.md)以及 [NIST Norris 独立数值对照](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/verification/README.md)。这些校准数据与真实未知样、合成压力测试分别记录。
 
-“端点,复测”刻意把两个端点放进同组，用来说明可内插与重复性好是两回事。真实实验只应把同一样品的平行测定放在同一 ID 下。
+## 判界、验证和报告
 
-## 选择输入和输出
+* **十进制原始值决定区间。** 在[合成反例](examples/edge_wls.csv)中，标准点 (0,1)、(1,4)、(2,5) 的权重取 1、2、1，直线为 y = 2x + 1.5。三条响应都显示为 1.5。直接反算若只用浮点数，会全部当成下端点。BigInt 精确比较保留差别。
+* **整水平留出。** 每次同时移除同浓度的所有标准行。通过减去该水平的六个加权和更新模型，记录新工作区、预测、误差和失败原因。困难的内部预测不会静默消失。
+* **模型复用。** 同一条标曲可以反算不同批次的十进制样品。可选的[单次 95% 反算区间](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/INTERVAL.md)需要声明独立正态误差和相对精度，遇到弱斜率、零残差或区间越界时给出不可计算原因。默认关闭。
+
+| 原始十进制响应 | 直接浮点浓度 | 精确位置 | 统计采用 |
+|---|---:|---|---|
+| `1.49999999999999999999999999999` | 0 | 低于下界 | 缺失 |
+| `1.5` | 0 | 下端点 | 0 |
+| `1.50000000000000000000000000001` | 0 | 内部 | 5 × 10⁻³⁰ |
+
+[实际反例输出](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/examples/reports/edge_wls.json)　[0.1 端点历史失败](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/tests/regression/baseline_0a27564.json)　[数学推导](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/NUMERICS.md)　[结构与标志](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/CONTRACT.md)　[架构图](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/ARCHITECTURE.md)
+
+## 处理自己的批次
+
+一批一条带截距直线。默认 OLS 使用 `kind,id,concentration,response`。WLS 需显式传 `--model wls` 并给出第五列。标准点权重必须为严格正的十进制数，不自动使用 1/x 或 1/x²。样品浓度及权重必须留空。
 
 ~~~csv
-kind,id,concentration,response
-standard,S0,0,0.1
-standard,S1,1,0.2
-standard,S2,2,0.3
-sample,"瓶号A,左",,0.1
-sample,"瓶号A,左",,0.3
-sample,"瓶号A,左",,0.301
+kind,id,concentration,response,weight
+standard,S0,0,1,1
+standard,S1,1,4,2
+standard,S2,2,5,1
+sample,"瓶号A,左",,1.5,
+sample,"瓶号A,左",,5.50000000000000000001,
 ~~~
 
-* 一批一条直线，一组浓度单位和响应单位。表头顺序固定。至少 3 行 `standard`，浓度非负，至少两个水平，响应有变化且斜率非零。标准 ID 可重复，每行等权。只有标准行时也能出报告。
-* `sample` 的浓度必须留空。相同 ID 即使交错出现也归一组，区分大小写。响应为有限十进制数。没有记录的样品无法凭空推断，欠测针对文件中出现的 ID。
-* 支持 UTF‑8、文件开头的 BOM、LF/CRLF、空白行、带逗号或换行的引号字段、双引号转义 `""`。引号外去外围空格，ID 的引号内保留空格。十进制点为 `.`，可用 e/E。数值最多 96 字符，显式指数绝对值不超过 400。空 ID、错列、非法数、无法表示的输入及不闭合引号会报行号，坏批次不输出半份统计。
-* 出错返回码为 2。产生了复核标志的有效报告返回 0。报告中的“有效”专指参与统计的资格，仍需复核方法和仪器条件。
-
 ~~~sh
-moon run cmd/main -- --file examples/parallel_qc.csv --rsd 5 --min-replicates 3 --format csv --out review.csv
-moon run cmd/main -- --file examples/fluorescence.csv --curve-id FL-A --x-unit µmol/L --y-unit a.u. --format json --out trace.json
-moon run cmd/main -- examples/known_line.csv 5 3
+moon run cmd/main -- --file examples/uv_vis.csv --rsd 5 --min-replicates 3 --curve-id UV-A --x-unit mg/L --y-unit Abs --format html --out uv-check.html
+moon run cmd/main -- --file examples/edge_wls.csv --model wls --format csv --out rows.csv
+moon run cmd/main -- --file examples/public/hg/hg_s2_wls.csv --model wls --format validation
 moon run cmd/main -- --help
 ~~~
 
-| 选项 | 含义 |
+| 选项 | 行为 |
 |---|---|
-| `--file PATH`、`--file -` | 读取文件或标准输入。单个普通 .csv 路径可省去选项。含逗号的路径请显式用 `--file` |
-| `--text TEXT` | 直接传 CSV 文本。保留旧用法 `CSV_TEXT [百分比 [最少次数]]`。无参数运行内置合成批次 |
-| `--rsd 10` | RSD 百分比上限，非负且可回读。只有严格大于才超限 |
-| `--min-replicates 2` | 要求的最少有效测定数，整数且 ≥ 2 |
-| `--curve-id C1` | 本批标曲标识，写入每一条反算判断 |
-| `--x-unit`、`--y-unit`、`--note` | 可选的浓度单位、响应单位和来源说明。仅作标注，不转换单位 |
-| `--format json`、`csv`、`html` | JSON 是默认输出。CSV 每个观测一行。HTML 可离线查看和打印 |
-| `--out PATH` | 新建 UTF‑8 文件，不覆盖。省略时写至标准输出 |
+| `--file PATH`、`--file -`、`--text CSV_TEXT` | 文件、标准输入或文本。保留旧用法 `CSV_TEXT [百分比 [最少次数]]`。无参数为合成示例 |
+| `--model ols` 或 `--model wls` | 四列或五列表头，顺序固定。三条以上标准、至少两个非负浓度水平、斜率非零 |
+| `--rsd 10`、`--min-replicates 2` | 默认示例阈值。严格大于才超限。样本 SD 的分母为 n−1。零均值不报告 RSD |
+| `--curve-id`、`--x-unit`、`--y-unit`、`--note` | 标识、单位和来源，标签不转换单位。相同样品 ID 可交错，区分大小写 |
+| `--format json`、`csv`、`html` | 全批审计、逐观测表、离线图文报告。原始行和外推决策都保留 |
+| `--format validation` | 单独输出整水平留出 JSON。只使用标准行，不进行样品分组 |
+| `--out PATH` | 独占创建 UTF-8 文件。省略时写标准输出。输入或 I/O 错误退出码 2，复核标志不改变成功码 0 |
 
-保留的文本用法见下。大文件请走路径模式，避免操作系统参数长度限制。
+UTF-8 支持文件头 BOM、LF、CRLF、带逗号或换行的双引号字段及成对引号转义。单项数字最多 96 个字符，显式指数绝对值不超过 400。CLI 文件及标准输入上限 16 MiB，每条记录最多 8,192 个 UTF-16 代码单元，最多 100,000 条观测。网页采用更小上限。详见[输入与资源限制](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/CONTRACT.md)。
 
-~~~sh
-moon run cmd/main -- "$(cat examples/known_line.csv)" 5 3
-~~~
+Wasm 为默认目标。Native 需要 C 编译器，Windows 使用带 SDK 的 MSVC x64 工具链。Node 文件入口要求 Node.js 22.13+。rc3 Wasm GC 支持文本 CLI 和库，文件读写请使用其余目标。JSON 文件可分块写出，完整审计数据仍驻留内存。原始 CSV、JSON 和 HTML 可能包含样品编号，分享前核对权限。
 
-~~~powershell
-moon run cmd/main -- (Get-Content -Raw -Encoding UTF8 examples/known_line.csv) 5 3
-~~~
+## 导入到 MoonBit
 
-Wasm 默认通过 moonrun 运行。Native 需要 C 工具链，Windows 用配有 Windows SDK 的 MSVC x64 开发者终端。JS 文件模式用 Node.js 22.13+。Wasm GC 可运行库、文本 CLI 和报告渲染，rc3 的 core/async/fs 不支持该目标，文件参数会明确报错。
+[独立消费者](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/downstream/README.md)演示 JCAMP-DX 读谱、光谱预处理、标曲拟合和两批质控。下列最小例可用已发布的 `moon add dariyaams-afk/qc@0.2.0`，亦用于本版安装复验。新接口需要 0.3.0，在注册表提供前使用仓库内的 `moon run examples/import_demo`、`moon run examples/inverse95` 或[候选包消费测试](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/verification/README.md)。
 
-## 复核一份报告
-
-[三组合成输入与命令](examples/README.md) · [已生成报告目录](https://github.com/dariyaams-afk/LabBatch-QC/tree/main/examples/reports) · [公开吸光度数据及许可](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/examples/public/README.md)
-
-| 实验问题 | 证据 |
-|---|---|
-| 这条直线如何得到 | `fit` 的 n、斜率、截距、R²、min_x、max_x 和 `standards` 每一行的 observed、predicted、residual |
-| 直线是否适用 | `trace.diagnostics` 包含水平数、残差 SD、SSE、纯误差、失拟平方和、自由度与可计算的 F。没有同浓度复测时不提供 F |
-| 哪条记录用了哪条标曲 | `trace.records` 按原顺序保存首末行、结构化观测和原始 CSV 记录。每个 `trace.decisions` 条目与同位置的 `samples` 一一对应，带 row、curve_id |
-| 为什么一个反算结果没进均值 | `samples[].concentration` 是直接浮点反算。决策的 estimate 为精确式的舍入显示值，used 仅在纳入时存在。结合 position、reason、classification_changed 和 flag 复核 |
-| 哪些组需复查 | `quality` 按首次出现排序，含 n_total、n_valid、mean、sd、rsd_percent、flags。阈值随报告保留，缺失的可选字段表示不可用 |
-| 应如何读 CSV | 负数保持数值。可能被表格软件解释成公式的文本前加单引号。含前导零的编号请以文本导入。以 JSON 的 raw_record 核对未经表格软件转换的内容 |
-
-[字段和标志说明](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/CONTRACT.md) · [公式、数据精度和失败边界](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/NUMERICS.md)
-
-## 导入 MoonBit 工程
-
-在独立工程根目录通过 [Mooncakes 模块页](https://mooncakes.io/docs/dariyaams-afk/qc) 核对可用版本。下面的安装命令需要注册表存在 **0.2.0**。可先运行本仓库的 [import_demo](examples/import_demo/main.mbt)，无需注册表即可核对接口。
-
-~~~sh
-moon add dariyaams-afk/qc@0.2.0
-~~~
-
-新建一个最小可执行工程。将下面两段分别保存为 `moon.pkg` 和 `main.mbt`，执行 `moon run .`，即可看到一份 HTML 报告的源码。已有库项目只需补相应的 import。
+将下面两段分别保存为独立工程的 `moon.pkg` 和 `main.mbt`，在该工程执行 `moon run .`。
 
 ~~~moonbit
 import {
@@ -137,37 +122,24 @@ fn main {
 }
 ~~~
 
-* 原接口 `parse_csv`、`fit`、`analyze`、`run_csv` 及六个原公开结构的字段不变。旧程序可继续使用。**数值结果会因修复而改变**，尤其是边界、残差和统计量。
-* `audit_csv` 直接使用原始十进制值。先转成 Double 再调 `analyze` 或 `audit` 时，以最短十进制回读值计算，无法恢复已经丢失的位数。
-* `Calibration::from_csv` 或 `from_standards` 只接收标准行。用 `curve.estimate("0.14", id="X", row=7)` 反算单条新读数，或用 `curve.audit_samples` 独立统计多批次。标曲不重拟合。
-* [核心接口](pkg.generated.mbti) 和 [报告接口](report/pkg.generated.mbti) 由 `moon info` 生成。把返回的记录数组视为只读，保持与行号、决策的对应关系。
+完整入口见[核心 API](pkg.generated.mbti)和[报告 API](report/pkg.generated.mbti)。`Calibration::from_weighted_csv` 只接收标准行，`curve.audit_sample_csv` 接受四列样品文件。`curve.estimate` 接受原始响应字符串。类型化 Double 只能按最短十进制回读，无法恢复上游已丢失的位数。返回的数组应视为只读。
 
-## 核心方法与证据
+## 证据和边界
 
-最小二乘使用截距，响应为因变量。MoonBit BigInt 在十进制整数坐标上计算斜率、残差、逆算和区间差的符号。最终写出 Double 前按最近值舍入，中点取偶数。每组按有效次数计算均值、样本 SD（分母 n−1）、RSD = 100 × SD / |均值|。零均值不报告 RSD。只有一次有效测定时仅报告均值。
-
-* [独立核对程序](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/verification/README.md)用 Python 有理数、成对割线和成对差异检查编译后的程序。范围判定与标志必须逐项相同。数值测试容差 1 ULP 不参与外推判定。
-* [Dai 的六点吸光度表](https://doi.org/10.17632/6wyth849b8.1)与 [NIST Norris 的 36 个观测](https://www.itl.nist.gov/div898/strd/lls/data/Norris.shtml)提供独立对照。前者逐点留出时，两端被标为外推。后者核对斜率、截距、R²、残差平方和与残差 SD。[实测记录](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/VALIDATION.md)。
-* 对比通用 CSV、统计和实验质控包，新增价值集中在从原始行经标曲、反算与筛选一直到复测汇总的可追溯路径。[生态对照](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/ECOSYSTEM.md)。
-
-单条直线不适合所有 SERS 或荧光数据。本工具可检验指定工作区内的内插、残差与重复性，不自动选择最佳区间，不把高 R² 作为线性充分证据。当前未提供加权拟合、LOD/LOQ、方法不确定度或自动剔除。不得用于医疗诊断、合规认证或代替研究者判断。
-
-## 测试与贡献
+[验证矩阵与性能](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/VALIDATION.md)　[浏览器 E2E](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/web/e2e.cjs)　[高精度参考](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/verification/independent.py)　[生态比较](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/ECOSYSTEM.md)　[来源与 AI 参与](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/PROVENANCE.md)　[版本记录](CHANGELOG.md)　[贡献指南](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/CONTRIBUTING.md)
 
 ~~~sh
-moon check --deny-warn
+moon check --target all --deny-warn
 moon test --target all
 moon test --target all --release
 moon fmt --check
 python3 verification/gate.py --clean
 ~~~
 
-完整流程在干净的 Git 检出中执行，需要 Python 3.10+、Node、C 编译器。Windows 可将 python3 换成 py。CI 与本地使用同一脚本，包含故意引入 10 类错误的测试、报告重建、归档检查及临时回环注册表安装。回环安装与公网发布分开核验。
+在干净 Git 检出中运行。加上 `--full` 前请按[浏览器说明](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/web/README.md)安装测试驱动并准备浏览器。完整检查还会下载三份固定摘要的公开依赖，独立安装和运行光谱工程。GitHub CI 与公网注册表应核对相应提交和版本。
 
-[参与贡献](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/CONTRIBUTING.md) · [版本记录](CHANGELOG.md) · [来源与 AI 辅助说明](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/docs/PROVENANCE.md) · [历史申报稿](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/PROJECT_PROPOSAL.md)
+输入数字的精确判界不能消除实验误差。请另行检查基质效应、工作区、纯误差与失拟。软件不自动剔除标准、不选择权重或线性区间，不提供 LOD/LOQ、医疗诊断或合规放行。软件按 [Apache-2.0](LICENSE) 发布，数据按各自来源许可使用。
 
-程序采用 [Apache-2.0](LICENSE)。核心、CLI 及渲染器只使用 MoonBit 标准库，Node 仅提供 JS 目标的本地文件适配。项目使用 AI 协助实现、设计测试与编写文档。公开数据按各自许可处理，贡献时请只提交有明确授权或合成的材料。
+## English
 
-## English quick start
-
-An offline MoonBit library and CLI for linear calibration and replicate QC. Run `moon run cmd/main -- --file examples/uv_vis.csv --format html --out review.html`. One batch uses one curve. Decimal comparisons decide inclusion without widening the calibrated interval. Each reading keeps its raw inverse, eligibility and source row. Inspect residuals and method assumptions before using a result. No automatic certification, diagnosis, or detection-limit estimate.
+LabBatch-QC is an offline MoonBit library, CLI and browser workbench. Fit an intercept with OLS or explicit positive WLS weights, inspect residuals, invert decimal readings, audit replicate eligibility and validate by holding out whole concentration levels. Open `web/LabBatch-QC.html` locally, or run `moon build` followed by `python3 verification/case_study.py`. The published UV–Vis example shows why admitting more samples does not establish better accuracy. The SERS example uses known spikes only. See [verification](https://github.com/dariyaams-afk/LabBatch-QC/blob/main/verification/README.md) for independent numerical checks.

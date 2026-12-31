@@ -16,7 +16,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "dariyaams-afk/qc"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 PACKAGE = f"{NAME}@{VERSION}"
 ARCHIVE = ROOT / f"_build/publish/dariyaams-afk-qc-{VERSION}.zip"
 EXPECTED = "UV-A T valid=2/3\nmean=1\nrow=7 above_range exact_extrapolation"
@@ -38,12 +38,14 @@ def inspect_archive():
         assert len(names) == len(set(names))
         assert {"moon.mod", "moon.pkg", "qc.mbt", "numbers.mbt", "LICENSE", "README.md",
                 "pkg.generated.mbti", "cmd/main/main.mbt", "examples/import_demo/main.mbt",
-                "examples/uv_vis.csv", "examples/parallel_qc.csv", "examples/fluorescence.csv"} <= set(names)
+                "examples/uv_vis.csv", "examples/parallel_qc.csv", "examples/fluorescence.csv",
+                "examples/edge_wls.csv", "weighted.mbt", "validation.mbt", "interval.mbt",
+                "critical_values.mbt", "report/json.mbt", "examples/inverse95/main.mbt"} <= set(names)
         for name in names:
             path = ROOT / name
             assert path.resolve().is_relative_to(ROOT) and path.is_file(), name
             assert name.split("/")[0] not in {".git", ".github", "_build", "docs", "tests",
-                                              "verification", "web", "scripts", ".mooncakes"}, name
+                                              "verification", "web", "scripts", "downstream", ".mooncakes"}, name
             assert not name.startswith(("cmd/web/", "examples/reports/", "examples/public/")), name
             assert name.endswith((".mbt",".mbti",".pkg",".mod",".md",".csv")) or name == "LICENSE", name
             assert z.read(name) == path.read_bytes(), name
@@ -58,11 +60,15 @@ def inspect_archive():
 
 
 @contextmanager
-def local_registry(home, blob):
-    """Serve only this candidate to an isolated client, bound to loopback."""
+def local_registry(home, blob, extras=None):
+    """Serve the candidate and any verified external ZIPs to a loopback-only client."""
     seen = []
-    metadata = dict(module=NAME, visibility="PUBLIC", version=VERSION, deps={},
-                    checksum=hashlib.sha256(blob).hexdigest())
+    routes = {}
+    for name, (version, data) in {NAME:(VERSION, blob), **(extras or {})}.items():
+        metadata = dict(module=name, visibility="PUBLIC", version=version, deps={},
+                        checksum=hashlib.sha256(data).hexdigest())
+        routes[f"/api/v0/registry/modules/{name}"] = (json.dumps(metadata).encode(), "application/json")
+        routes[f"/user/{name}/{version}.zip"] = (data, "application/zip")
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -71,14 +77,10 @@ def local_registry(home, blob):
         def do_GET(self):
             path = urlsplit(self.path).path
             seen.append(path)
-            if path == f"/api/v0/registry/modules/{NAME}":
-                payload = json.dumps(metadata).encode()
-                content_type = "application/json"
-            elif path == f"/user/{NAME}/{VERSION}.zip":
-                payload, content_type = blob, "application/zip"
-            else:
+            if path not in routes:
                 self.send_error(404)
                 return
+            payload, content_type = routes[path]
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(payload)))
@@ -97,7 +99,15 @@ def local_registry(home, blob):
             server.shutdown()
             thread.join()
             print("loopback requests", seen)
-        assert f"/user/{NAME}/{VERSION}.zip" in seen
+        assert all(path in seen for path in routes if path.endswith(".zip"))
+
+
+def isolated(home):
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("MOON_", "MOONCAKES_", "MOONBIT_")) or k in ("MOON_CC", "MOON_AR")}
+    env.update(MOON_HOME=str(home), MOON_TOOLCHAIN_ROOT=str(MOON.parent.parent),
+               MOON_REGISTRY_API="1", MOON_DEP_CACHE="off", GIT_TERMINAL_PROMPT="0")
+    return env
 
 
 def consume(project, env):
@@ -111,6 +121,9 @@ def consume(project, env):
     # Compile the two fenced MoonBit fragments of the README verbatim in
     # the consumer, then run the documented example and check the output.
     readme = (project/".mooncakes"/NAME/"README.md").read_text(encoding="utf-8")
+    for url in re.findall(r"\]\(([^)\n]+)\)", readme):
+        if not url.startswith(("#", "http:", "https:")):
+            assert (project/".mooncakes"/NAME/url).is_file(), ("missing installed README link", url)
     snippets = re.findall(r"^~~~moonbit\n(.*?)^~~~", readme, re.MULTILINE | re.DOTALL)
     assert len(snippets) == 2, "update the README example checker"
     (project/"moon.pkg").write_text(snippets[0],encoding="utf-8")
@@ -141,10 +154,7 @@ def main():
                                         encoding="utf-8")
         for file in ("moon.pkg","main.mbt"):
             shutil.copyfile(ROOT/"examples/import_demo"/file, project/file)
-        env = {k: v for k, v in os.environ.items()
-               if not k.startswith(("MOON_", "MOONCAKES_", "MOONBIT_")) or k in ("MOON_CC", "MOON_AR")}
-        env.update(MOON_HOME=str(home), MOON_TOOLCHAIN_ROOT=str(MOON.parent.parent),
-                   MOON_REGISTRY_API="1", MOON_DEP_CACHE="off", GIT_TERMINAL_PROMPT="0")
+        env = isolated(home)
         if args.public:
             print("PUBLIC registry / clean anonymous consumer")
             consume(project, env)

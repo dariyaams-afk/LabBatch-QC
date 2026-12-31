@@ -1,0 +1,14 @@
+import {
+  "dariyaams-afk/qc",
+  "dariyaams-afk/qc/report",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+
+pkgtype(kind: "foreign_library")
+
+supported_targets = "-all+js"
+
+options(
+  link: { "js": { "format": "esm" } },
+)

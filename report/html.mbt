@@ -28,6 +28,8 @@ fn meaning(s : String) -> String {
     "no_replicated_levels" => "无同浓度复测，无法估计纯误差"
     "only_two_levels" => "仅两个浓度水平，无法检验失拟"
     "zero_pure_error" => "纯误差为零，F 未定义"
+    "diagnostic_denominator_limit" =>
+      "分解分母超过预算，未报告纯误差、失拟及 F"
     "diagnostic_range_error" => "部分诊断量超出数值范围"
     "below_range" => "低于下界"
     "above_range" => "高于上界"
@@ -114,33 +116,50 @@ fn measurements(a : @qc.Audit, out : StringBuilder) -> Unit {
 
 ///|
 fn standards(a : @qc.Audit, out : StringBuilder, section : String) -> Unit {
+  let extra = if a.trace.weighting is Some(_) {
+    "<th>输入权重</th>"
+  } else {
+    ""
+  }
   out.write_string(
     (
       $|<h2><i>\{section}</i> 标准点与残差</h2>
-      $|<div class="scroll"><table id="standards"><thead><tr><th>原行</th><th class="left">标准 ID</th><th>浓度</th><th>实测响应</th><th>拟合响应</th><th>残差</th></tr></thead><tbody>
+      $|<div class="scroll"><table id="standards"><thead><tr><th>原行</th><th class="left">标准 ID</th><th>浓度</th><th>实测响应</th><th>拟合响应</th><th>残差</th>\{extra}</tr></thead><tbody>
     ),
   )
-  for s in a.report.standards {
+  for i, s in a.report.standards {
+    let weight = match a.trace.weighting {
+      Some(w) => "<td>\{escape(w.weights[i])}</td>"
+      None => ""
+    }
     out.write_string(
       (
-        $|<tr><td>\{s.row}</td><td class="wrap">\{escape(s.id)}</td><td>\{number(s.concentration)}</td><td>\{number(s.observed)}</td><td>\{number(s.predicted)}</td><td>\{number(s.residual)}</td></tr>
+        $|<tr><td>\{s.row}</td><td class="wrap">\{escape(s.id)}</td><td>\{number(s.concentration)}</td><td>\{number(s.observed)}</td><td>\{number(s.predicted)}</td><td>\{number(s.residual)}</td>\{weight}</tr>
       ),
     )
   }
   out.write_string("</tbody></table></div>")
-  if a.trace.basis == "csv_decimal" {
+  if a.trace.records.any(r => r.raw_record is Some(_)) {
     out.write_string(
       "<details><summary>原始 CSV 数据行 · 按输入顺序展开</summary><div class=\"scroll\"><table><thead><tr><th>物理行</th><th class=\"left\">原始记录</th></tr></thead><tbody>",
     )
     for p in a.trace.records {
+      if p.raw_record is None {
+        continue
+      }
       let start = p.observation.row
       let range = if start == p.end_row {
         start.to_string()
       } else {
         "\{start}–\{p.end_row}"
       }
+      let source = if a.trace.basis == "csv_decimal" {
+        ""
+      } else {
+        p.observation.kind + " "
+      }
       out.write_string(
-        "<tr><td>\{range}</td><td class=\"raw\"><code>\{escape(p.raw_record.unwrap_or(""))}</code></td></tr>",
+        "<tr><td>\{source}\{range}</td><td class=\"raw\"><code>\{escape(p.raw_record.unwrap_or(""))}</code></td></tr>",
       )
     }
     out.write_string("</tbody></table></div></details>")
@@ -165,6 +184,12 @@ pub fn html(a : @qc.Audit) -> String {
   }
   let sign = if f.intercept < 0.0 { "−" } else { "+" }
   let review = if flagged > 0 { "review" } else { "ok" }
+  let weighted = t.weighting is Some(_)
+  let model = if weighted {
+    "WLS 显式加权最小二乘"
+  } else {
+    "OLS 非加权最小二乘"
+  }
   let context = if r.samples.is_empty() {
     "校准报告"
   } else {
@@ -178,7 +203,7 @@ pub fn html(a : @qc.Audit) -> String {
       $|<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
       $|<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
       $|<title>\{id} · \{context} · LabBatch-QC</title><style>\{STYLE}</style></head><body><main>
-      $|<header><div><p class="brand">LABBATCH-QC / 0.2.0</p><h1>\{context}</h1></div><div class="identity"><strong>曲线　\{id}</strong>
+      $|<header><div><p class="brand">LABBATCH-QC / 0.3.0</p><h1>\{context}</h1></div><div class="identity"><strong>曲线　\{id}</strong>
       $|<p class="meta">浓度　\{xunit}　 /　 响应　\{yunit}</p>
       $|<p class="meta">RSD 上限 \{r.rsd_limit_percent}%　 /　 最少 \{r.min_replicates} 次有效测定</p></div></header>
     ),
@@ -192,7 +217,7 @@ pub fn html(a : @qc.Audit) -> String {
       $|<div><small>有效测定 / 未知样测定</small><b>\{valid} / \{r.samples.length()}</b></div>
       $|<div><small>排除的测定</small><b>\{r.samples.length()-valid}</b></div>
       $|<div><small>需复核 / 样品组</small><b class="\{review}">\{flagged} / \{r.quality.length()}</b></div></section>
-      $|<h2><i>01</i> 校准与工作区</h2>
+      $|<h2><i>01</i> 校准与工作区 <small>\{model}</small></h2>
       $|<div class="formula"><strong>y = \{number(f.slope)} x \{sign} \{number(f.intercept.abs())}</strong><span>R²　\{number(f.r2)}</span><span>浓度区间　[\{f.min_x}, \{f.max_x}]</span><span>残差 SD　\{value(d.residual_sd)}</span></div>
       $|<div class="charts"><figure><h3>响应与拟合直线<small>横轴 浓度 · 纵轴 响应</small></h3>\{chart(r,false)}</figure>
       $|<figure><h3>标准点残差<small>实测响应 − 拟合响应</small></h3>\{chart(r,true)}</figure></div>
@@ -202,8 +227,13 @@ pub fn html(a : @qc.Audit) -> String {
   if !d.flags.is_empty() {
     out.write_string("<p>\{badges(d.flags)}</p>")
   }
+  let assumptions = if weighted {
+    "权重仅用于标准点，原值见下表。R² 按权重计算，平方和及残差 SD 使用平均值归一为 1 的权重。失拟 F 的推断要求固定的相对逆方差权重与独立正态误差。"
+  } else {
+    "失拟 F 的推断要求同条件独立复测及正态等方差误差。"
+  }
   out.write_string(
-    "<p class=\"help\">同浓度的点可能重叠，请按原行核对。按浓度水平分解残差。F 仅作诊断，需同条件独立复测及等方差等假设。请结合残差和实验设计判断线性，不凭 R² 自动确认范围。</p></div>",
+    "<p class=\"help\">同浓度的点可能重叠，请按原行核对。\{assumptions}请结合残差和实验设计判断线性，不凭 R² 自动确认范围。</p></div>",
   )
   if r.samples.is_empty() {
     out.write_string(
@@ -217,7 +247,7 @@ pub fn html(a : @qc.Audit) -> String {
   }
   out.write_string(
     (
-      $|<footer>LabBatch-QC 0.2.0　·　带截距的非加权最小二乘　·　\{t.basis}<br>图与汇总数字紧凑显示，悬停可查看原精度。执行复核请以 CSV 和 JSON 为准。阈值由使用者设置。本工具不提供医疗诊断或合规认证。</footer></main></body></html>
+      $|<footer>LabBatch-QC 0.3.0　·　带截距的\{model}　·　\{t.basis}<br>图与汇总数字紧凑显示，悬停可查看原精度。执行复核请以 CSV 和 JSON 为准。阈值由使用者设置。本工具不提供医疗诊断或合规认证。</footer></main></body></html>
     ),
   )
   out.to_string()

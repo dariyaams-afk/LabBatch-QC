@@ -10,6 +10,8 @@ pub fn csv(@qc.Audit) -> String
 
 pub fn html(@qc.Audit) -> String
 
+pub fn json_chunks(@qc.Audit) -> Iter[String]
+
 // Errors
 
 // Types and methods

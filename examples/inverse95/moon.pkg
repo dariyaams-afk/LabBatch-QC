@@ -1,0 +1,7 @@
+import {
+  "dariyaams-afk/qc",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "executable")

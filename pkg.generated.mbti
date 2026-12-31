@@ -7,11 +7,15 @@ import {
 }
 
 // Values
+pub const MAX_CSV_BYTES : Int32 = 16777216
+
 pub fn analyze(Array[Observation], Double, Int32) -> Result[Report, String]
 
 pub fn audit(Array[Observation], Double, Int32, curve_id? : String, x_unit? : String, y_unit? : String, note? : String) -> Result[Audit, String]
 
 pub fn audit_csv(String, Double, Int32, curve_id? : String, x_unit? : String, y_unit? : String, note? : String) -> Result[Audit, String]
+
+pub fn audit_weighted_csv(String, Double, Int32, curve_id? : String, x_unit? : String, y_unit? : String, note? : String) -> Result[Audit, String]
 
 pub fn decode_csv(Bytes) -> Result[String, String]
 
@@ -24,6 +28,8 @@ pub fn parse_records(String) -> Result[Array[SourceRecord], String]
 pub fn parse_rsd_limit(String) -> Result[Double, String]
 
 pub fn run_csv(String, Double, Int32) -> Result[Report, String]
+
+pub fn validate_levels_csv(String, weighted? : Bool, curve_id? : String) -> Result[LevelValidation, String]
 
 // Errors
 
@@ -40,10 +46,21 @@ pub struct Calibration {
   curve_id : String
   // private fields
 }
+pub fn Calibration::audit_sample_csv(Self, String, Double, Int32, x_unit? : String, y_unit? : String, note? : String) -> Result[Audit, String]
 pub fn Calibration::audit_samples(Self, Array[Observation], Double, Int32, x_unit? : String, y_unit? : String, note? : String) -> Result[Audit, String]
 pub fn Calibration::estimate(Self, String, id~ : String, row~ : Int32) -> Result[(Estimate, Decision), String]
 pub fn Calibration::from_csv(String, curve_id? : String) -> Result[Self, String]
 pub fn Calibration::from_standards(Array[Observation], curve_id? : String) -> Result[Self, String]
+pub fn Calibration::from_weighted_csv(String, curve_id? : String) -> Result[Self, String]
+pub fn Calibration::from_weighted_standards(Array[Observation], Array[String], curve_id? : String) -> Result[Self, String]
+pub fn Calibration::inverse_interval95(Self, Array[String], noise~ : CalibrationNoise) -> Result[InverseInterval, String]
+pub fn Calibration::validate_levels(Self) -> LevelValidation
+
+pub(all) enum CalibrationNoise {
+  Unconfirmed
+  IndependentNormalEqualVariance
+  IndependentNormalKnownPrecisions(String)
+}
 
 #derive(@debug.Debug, @json.ToJson)
 pub struct Decision {
@@ -87,6 +104,49 @@ pub(all) struct Fit {
   min_x : Double
   max_x : Double
   n : Int32
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub struct HeldReading {
+  row : Int32
+  estimate : Double?
+  error : Double?
+  position : String
+  flag : String
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub struct InverseInterval {
+  curve_id : String
+  estimate : Double
+  lower : Double
+  upper : Double
+  df : Int32
+  readings : Int32
+  critical_t : String
+  sample_weight : String
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub struct LevelFold {
+  concentration : Double
+  rows : Array[Int32]
+  endpoint : Bool
+  fit : Fit?
+  readings : Array[HeldReading]
+  mae : Double?
+  unavailable : String?
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub struct LevelValidation {
+  curve_id : String
+  model : String
+  folds : Array[LevelFold]
+  interior_n : Int32
+  interior_extrapolations : Int32
+  interior_mae : Double?
+  unavailable : String?
 }
 
 #derive(@debug.Debug, @json.ToJson)
@@ -146,6 +206,14 @@ pub struct Trace {
   records : Array[SourceRecord]
   decisions : Array[Decision]
   diagnostics : Diagnostics
+  weighting : Weighting?
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub struct Weighting {
+  model : String
+  weights : Array[String]
+  normalization : String
 }
 
 // Type aliases

@@ -33,7 +33,9 @@ fn make_curve(
   curve_id : String,
   basis : String,
 ) -> Result[Calibration, String] {
-  if curve_id.trim() == "" || curve_id.any(c => c.to_int() < 32) {
+  if curve_id.length() > 128 ||
+    curve_id.trim() == "" ||
+    curve_id.any(c => c.to_int() < 32) {
     return Err("invalid curve identifier")
   }
   for p in rows {
@@ -109,11 +111,59 @@ pub fn Calibration::audit_samples(
   y_unit~ : String = "",
   note~ : String = "",
 ) -> Result[Audit, String] {
-  let records = self.standards.copy()
-  let inputs = match typed_inputs(samples) {
-    Ok(ps) => ps
-    Err(e) => return Err(e)
+  match typed_inputs(samples) {
+    Ok(ps) =>
+      self.apply_batch(
+        ps,
+        rsd_limit_percent,
+        min_replicates,
+        self.basis,
+        x_unit,
+        y_unit,
+        note,
+      )
+    Err(e) => Err(e)
   }
+}
+
+///|
+/// Audit sample-only four-column CSV with original decimals. Row numbers
+/// refer to each file separately. Record kind identifies the source file.
+pub fn Calibration::audit_sample_csv(
+  self : Calibration,
+  samples : String,
+  rsd_limit_percent : Double,
+  min_replicates : Int32,
+  x_unit~ : String = "",
+  y_unit~ : String = "",
+  note~ : String = "",
+) -> Result[Audit, String] {
+  let basis = if self.basis == "csv_standards_double_samples" {
+    "csv_standards_csv_samples"
+  } else {
+    "double_standards_csv_samples"
+  }
+  match csv_inputs(samples) {
+    Ok(ps) =>
+      self.apply_batch(
+        ps, rsd_limit_percent, min_replicates, basis, x_unit, y_unit, note,
+      )
+    Err(e) => Err(e)
+  }
+}
+
+///|
+fn Calibration::apply_batch(
+  self : Calibration,
+  inputs : Array[Input],
+  rsd_limit_percent : Double,
+  min_replicates : Int32,
+  basis : String,
+  x_unit : String,
+  y_unit : String,
+  note : String,
+) -> Result[Audit, String] {
+  let records = self.standards.copy()
   for p in inputs {
     if p.observation.kind != "sample" {
       return Err("row \{p.observation.row}: expected samples only")
@@ -125,7 +175,7 @@ pub fn Calibration::audit_samples(
     rsd_limit_percent,
     min_replicates,
     self.curve_id,
-    self.basis,
+    basis,
     x_unit,
     y_unit,
     note,

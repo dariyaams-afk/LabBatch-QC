@@ -1,4 +1,9 @@
-# Independent absorbance trace, 570 nm
+# Public chemical measurements
+
+* [Two UV–Vis batches with unknowns and spike replicates](hg/README.md) include original cell tokens, paired sheet references, weight provenance and a documented source-label discrepancy.
+* [Headspace SERS](sers/README.md) includes raw spectral windows, band area checks and per-substrate averaging for known concentrations only.
+
+## Independent absorbance trace, 570 nm
 
 The six standard rows in [pb570.csv](pb570.csv) transcribe **Table 1** in Hongguang Dai (2026), *Calibration curve for Pb(II) concentration*, Mendeley Data, V1, [DOI 10.17632/6wyth849b8.1](https://doi.org/10.17632/6wyth849b8.1). [Dataset](https://data.mendeley.com/datasets/6wyth849b8/1) licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This attribution and license apply to this data separately from the Apache-2.0 program.
 

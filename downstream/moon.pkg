@@ -1,0 +1,12 @@
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+  "dariyaams-afk/qc",
+  "dariyaams-afk/qc/report",
+  "zbhzs1/moonjcamp" @jcamp,
+  "Qjoy127/moonspectralprep" @prep,
+  "hxiuzheng/robust_stats" @stats,
+}
+
+pkgtype(kind: "executable")

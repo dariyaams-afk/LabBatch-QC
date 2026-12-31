@@ -5,15 +5,15 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "https://github.com/dariyaams-afk/LabBatch-QC/"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 def main():
     if not __debug__:
         raise SystemExit("Python assertions must be enabled")
     files = [ROOT/f for f in ("README.md", "CHANGELOG.md", "CONTRIBUTING.md", "PROJECT_PROPOSAL.md")]
-    for tree in ("examples","docs","verification","web"):
-        files.extend((ROOT/tree).rglob("*.md"))
+    for tree in ("examples","docs","verification","web","downstream"):
+        files.extend(p for p in (ROOT/tree).rglob("*.md") if "node_modules" not in p.parts)
     links = 0
     for doc in files:
         text = doc.read_text(encoding="utf-8")
@@ -21,6 +21,8 @@ def main():
             if link.startswith(("#","mailto:")):
                 continue
             if link.startswith((BASE+"blob/main/", BASE+"tree/main/")):
+                path = ROOT/unquote(urlsplit(link.split("/main/",1)[1]).path)
+            elif link.startswith("https://raw.githubusercontent.com/dariyaams-afk/LabBatch-QC/main/"):
                 path = ROOT/unquote(urlsplit(link.split("/main/",1)[1]).path)
             elif link.startswith(("http:", "https:")):
                 continue
@@ -32,7 +34,7 @@ def main():
                  "report/html.mbt", "verification/package_check.py"):
         assert VERSION in (ROOT/name).read_text(encoding="utf-8"), name
     interface = (ROOT/"pkg.generated.mbti").read_text(encoding="utf-8")
-    for item in ("analyze","fit","parse_csv","run_csv","audit_csv","Calibration::estimate"):
+    for item in ("analyze","fit","parse_csv","run_csv","audit_csv","audit_weighted_csv","Calibration::estimate","Calibration::inverse_interval95"):
         assert "pub fn "+item+"(" in interface
     for original in ("Estimate","Fit","Observation","Report","Residual","SampleQC"):
         assert "pub(all) struct "+original+" {" in interface

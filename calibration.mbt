@@ -3,6 +3,7 @@ priv struct Input {
   observation : Observation
   x : Decimal
   y : Decimal
+  weight : Weight?
   raw_record : String?
   end_row : Int32
 }
@@ -33,19 +34,28 @@ fn typed_inputs(rows : Array[Observation]) -> Result[Array[Input], String] {
       Ok(d) => d
       Err(e) => return Err(e)
     }
-    inputs.push({ observation: p, x, y, raw_record: None, end_row: p.row, })
+    inputs.push({
+      observation: p,
+      x,
+      y,
+      weight: None,
+      raw_record: None,
+      end_row: p.row,
+    })
   }
   Ok(inputs)
 }
 
 ///|
 /// Each x is in units of 1/qx, each y in units of 1/qy. The fitted integer
-/// relation n*D*y_hat = n*C*x + K gives predictions and an exact inverse
+/// relation M*D*y_hat = M*C*x + K (M = total integer weight) gives an inverse
 /// without subtracting two rounded floating-point coefficients.
 priv struct Line {
   fit : Fit
   x_places : Int32
   y_places : Int32
+  weight_places : Int32
+  mass : BigInt
   lo : BigInt
   hi : BigInt
   nd : BigInt
@@ -60,9 +70,15 @@ fn calibrate(inputs : Array[Input]) -> Result[Line, String] {
   let mut x_places = 0
   let mut y_places = 0
   let mut count = 0
+  let mut weight_places = 0
+  let mut weighted = 0
   for point in inputs {
     if point.observation.kind == "standard" {
       count += 1
+      if point.weight is Some(w) {
+        weighted += 1
+        weight_places = weight_places.max(w.value.places)
+      }
       x_places = x_places.max(point.x.places)
       y_places = y_places.max(point.y.places)
     }
@@ -70,11 +86,10 @@ fn calibrate(inputs : Array[Input]) -> Result[Line, String] {
   if count < 3 {
     return Err("at least three standard observations required")
   }
-  let mut sx = int_of(0)
-  let mut sy = int_of(0)
-  let mut xx = int_of(0)
-  let mut xy = int_of(0)
-  let mut yy = int_of(0)
+  if weighted != 0 && weighted != count {
+    return Err("every standard needs a weight in a weighted calibration")
+  }
+  let totals = Moments::new()
   let mut lo = int_of(0)
   let mut hi = int_of(0)
   let mut first = true
@@ -91,16 +106,79 @@ fn calibrate(inputs : Array[Input]) -> Result[Line, String] {
       hi = x
     }
     first = false
-    sx = sx + x
-    sy = sy + y
-    xx = xx + x * x
-    xy = xy + x * y
-    yy = yy + y * y
+    totals.add(x, y, point.mass(weight_places))
   }
-  let n = int_of(count)
-  let d = n * xx - sx * sx
-  let c = n * xy - sx * sy
-  let t = n * yy - sy * sy
+  totals.solve(x_places, y_places, weight_places, lo, hi)
+}
+
+///|
+/// Six exact cross-products and a physical count. Holding out a whole
+/// level requires one subtraction, not a scan through the other standards.
+priv struct Moments {
+  mut count : Int32
+  mut mass : BigInt
+  mut sx : BigInt
+  mut sy : BigInt
+  mut xx : BigInt
+  mut xy : BigInt
+  mut yy : BigInt
+}
+
+///|
+fn Moments::new() -> Moments {
+  {
+    count: 0,
+    mass: int_of(0),
+    sx: int_of(0),
+    sy: int_of(0),
+    xx: int_of(0),
+    xy: int_of(0),
+    yy: int_of(0),
+  }
+}
+
+///|
+fn Moments::add(self : Moments, x : BigInt, y : BigInt, w : BigInt) -> Unit {
+  let wx = w * x
+  let wy = w * y
+  self.count += 1
+  self.mass = self.mass + w
+  self.sx = self.sx + wx
+  self.sy = self.sy + wy
+  self.xx = self.xx + wx * x
+  self.xy = self.xy + wx * y
+  self.yy = self.yy + wy * y
+}
+
+///|
+fn Moments::without(self : Moments, group : Moments) -> Moments {
+  {
+    count: self.count - group.count,
+    mass: self.mass - group.mass,
+    sx: self.sx - group.sx,
+    sy: self.sy - group.sy,
+    xx: self.xx - group.xx,
+    xy: self.xy - group.xy,
+    yy: self.yy - group.yy,
+  }
+}
+
+///|
+fn Moments::solve(
+  self : Moments,
+  x_places : Int32,
+  y_places : Int32,
+  weight_places : Int32,
+  lo : BigInt,
+  hi : BigInt,
+) -> Result[Line, String] {
+  let { count, mass, sx, sy, xx, xy, yy, } = self
+  if count < 3 {
+    return Err("at least three standard observations required")
+  }
+  let d = mass * xx - sx * sx
+  let c = mass * xy - sx * sy
+  let t = mass * yy - sy * sy
   if d.is_zero() {
     return Err("degenerate calibration: identical concentrations")
   }
@@ -111,8 +189,8 @@ fn calibrate(inputs : Array[Input]) -> Result[Line, String] {
     return Err("degenerate calibration: zero slope")
   }
   let k = d * sy - c * sx
-  let nd = n * d
-  let nc = n * c
+  let nd = mass * d
+  let nc = mass * c
   let qx = pow10(x_places)
   let qy = pow10(y_places)
   let response_den = nd * qy
@@ -131,7 +209,20 @@ fn calibrate(inputs : Array[Input]) -> Result[Line, String] {
     return Err("calibration cannot be represented faithfully in binary64")
   }
   let fit = { slope, intercept, r2, min_x, max_x, n: count, }
-  Ok({ fit, x_places, y_places, lo, hi, nd, nc, k, response_den, inverse_den, })
+  Ok({
+    fit,
+    x_places,
+    y_places,
+    weight_places,
+    mass,
+    lo,
+    hi,
+    nd,
+    nc,
+    k,
+    response_den,
+    inverse_den,
+  })
 }
 
 ///|

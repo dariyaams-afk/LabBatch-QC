@@ -8,13 +8,30 @@ from tempfile import TemporaryDirectory
 from verify import ROOT, command, invoke, parse_result
 from independent import Check
 
+def hg_batch(n, weighted):
+    note = (f"公开 UV–Vis 复算，SMPL {n}。Fadhilah, Sulistyarti & Wiryawan (2026) "
+            "doi:10.17632/b2g644nf5z.1 · https://creativecommons.org/licenses/by/4.0/ 。"
+            "重排原始吸光度并拟合，+k 为加标 k mg/L。仅表示测定液，需复核失拟。")
+    if n == 2:
+        note += " Raw S2 加标标签为 s1，按 SMPL 2 对照归组，身份待核。"
+    if weighted:
+        note += f" 以 S{3-n} 各水平 3 次读数的方差倒数做敏感性分析，权重未经方法验证。"
+    return (f"public/hg/hg_s{n}"+("_wls" if weighted else ""),
+            f"Hg-S{n}-"+("WLS" if weighted else "OLS"),"mg/L","Abs",5,3,note)
+
+
 BATCHES = (
+    hg_batch(2, False), hg_batch(2, True), hg_batch(1, False), hg_batch(1, True),
+    ("public/sers/aitc_log","SERS-AITC","log10(c / 1 nM)","积分面积",10,2,
+     "公开 SERS 水样加标标曲，无未知样。Lee, Lim & Ha (2026) doi:10.17632/fdkcn5m5fh.1 · "
+     "https://creativecommons.org/licenses/by/4.0/ 。每个基底五个位置取平均，原始峰面积转录后按对数浓度等权复算。"),
+    ("edge_wls", "WLS-Edge", "mg/L", "a.u.", 5, 2, "合成反例 · 权重 1、2、1，展示精确端点和真实外推。"),
     ("uv_vis", "UV-01-CAL", "mg/L", "吸光度", 5, 3, "合成示例 · UV–Vis 吸光度与十进制端点"),
     ("fluorescence", "FL-01-CAL", "µmol/L", "a.u.", 5, 3, "合成示例 · 荧光猝灭与负斜率工作区"),
     ("parallel_qc", "QC-01-CAL", "mg/L", "a.u.", 5, 3, "合成示例 · 交错平行样、欠测与零均值"),
     ("public/pb570", "Dai570", "mg/L", "吸光度", 10, 2,
      "公开校准数据 · Hongguang Dai (2026), Calibration curve for Pb(II) concentration, "
-     "Table 1, V1, DOI 10.17632/6wyth849b8.1, CC BY 4.0. 增加行类型与 ID，数值未变。"),
+     "Table 1, V1, DOI 10.17632/6wyth849b8.1, CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ 。增加行类型与 ID，数值未变。"),
 )
 
 
@@ -74,7 +91,9 @@ def validate_html(page, doc):
 def validate_csv(data, doc):
     reader = csv.DictReader(io.StringIO(data, newline=""))
     rows = list(reader)
-    assert len(reader.fieldnames) == len(set(reader.fieldnames)) == 43
+    w = doc["trace"].get("weighting")
+    assert len(reader.fieldnames) == len(set(reader.fieldnames)) == (46 if w else 43)
+    weights = iter(w["weights"]) if w else None
     assert len(rows) == len(doc["trace"]["records"])
     standards = iter(doc["standards"])
     samples = iter(doc["samples"])
@@ -90,6 +109,9 @@ def validate_csv(data, doc):
         assert float(row["response"]) == obs["response"]
         for key in ("slope","intercept","r2","min_x","max_x"):
             assert float(row[key]) == doc["fit"][key]
+        if w:
+            assert row["model"] == "wls" and row["weight_normalization"] == "mean_one"
+            assert row["weight"] == (next(weights) if row["kind"] == "standard" else "")
         if row["kind"] == "standard":
             p = next(standards)
             assert float(row["residual"]) == p["residual"]
@@ -122,10 +144,11 @@ def main():
     with TemporaryDirectory() as tmp:
         for stem, curve, xunit, yunit, threshold, minimum, note in BATCHES:
             path = ROOT/"examples"/(stem+".csv")
+            weighted = stem.endswith("_wls")
             outputs = {}
             for fmt in ("json","csv","html"):
                 dest = Path(tmp)/(path.stem+"."+fmt)
-                invoke(cmd, "--file", path, "--rsd", threshold, "--min-replicates", minimum,
+                invoke(cmd, "--file", path, "--model", "wls" if weighted else "ols", "--rsd", threshold, "--min-replicates", minimum,
                        "--curve-id", curve, "--x-unit", xunit, "--y-unit", yunit,
                        "--note", note, "--format", fmt, "--out", dest)
                 raw = dest.read_bytes()
@@ -139,7 +162,8 @@ def main():
             checks.verify(path.read_text(encoding="utf-8"),doc,threshold,minimum,stem)
             validate_csv(outputs["csv"],doc)
             validate_html(outputs["html"],doc)
-            print(f"PASS {stem}: JSON, 43-field CSV and both SVG plots ({doc['fit']['n']} points each)")
+            assert ("输入权重" in outputs["html"]) == weighted
+            print(f"PASS {stem}: JSON, {46 if weighted else 43}-field CSV and both SVG plots ({doc['fit']['n']} points each)")
     print(f"PASS {len(BATCHES)*3} generated reports and {checks.n} reference checks")
 
 

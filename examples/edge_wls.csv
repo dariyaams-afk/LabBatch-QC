@@ -1,0 +1,10 @@
+kind,id,concentration,response,weight
+standard,S0,0,1,1
+standard,S1,1,4,2
+standard,S2,2,5,1
+sample,Low,,1.49999999999999999999999999999,
+sample,Low,,1.5,
+sample,Low,,1.50000000000000000000000000001,
+sample,High,,5.49999999999999999999999999999,
+sample,High,,5.5,
+sample,High,,5.50000000000000000000000000001,

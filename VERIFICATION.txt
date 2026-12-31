@@ -1,6 +1,8 @@
-0.2.0 verification entry points
+0.3.0 verification entry points
   docs/VALIDATION.md
   python3 verification/gate.py --clean
+  web/README.md (browser dependencies, then add --full)
+  verification/README.md (sources and independent checks)
   https://github.com/dariyaams-afk/LabBatch-QC/actions/workflows/ci.yml
 
 The following historical 0.1.0 record predates the endpoint fix.

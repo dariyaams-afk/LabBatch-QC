@@ -9,6 +9,8 @@ import {
 #cfg(any(target="native",target="wasm"))
 import {
   "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/buffer",
   "moonbitlang/core/async/stdio",
 }
 

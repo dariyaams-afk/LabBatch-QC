@@ -2,6 +2,21 @@
 
 每批一条标曲。CSV 标准点与样品可交错。标曲标识默认 C1，建议用项目内唯一的批次标识。程序不根据文件名推断单位、仪器或实验条件。多标曲文件请先按方法分开，避免混合拟合。
 
+## 输入与资源限制
+
+默认 OLS 表头 `kind,id,concentration,response`。显式 WLS 使用 `kind,id,concentration,response,weight`。两条入口均不自动猜测列和模型。标准浓度非负，样品浓度留空。WLS 要求每条标准行的末列为正十进制权重，样品末列为空。给未知样填写权重、小数点逗号、混入千分位或丢失末尾空列都会报错。测量响应和浓度必须同时可表示为有限 Double，不能用空值代替 0。
+
+| 对象 | 上限 | 响应 |
+|---|---:|---|
+| CLI 文件与标准输入、`decode_csv` | 16 MiB | 分块读取文件和管道，超过即拒绝。调用 `decode_csv` 时字节已由调用者提供 |
+| CSV 字符串 | 16,777,216 个 UTF-16 代码单元 | 按字符串长度检查，与多字节 UTF-8 长度不同 |
+| 单条记录、观测数 | 8,192 个代码单元、100,000 条 | 计入跨行引号字段，错误含起始物理行 |
+| 十进制字段 | 96 字符，显式指数绝对值 ≤400 | 数字在去两侧空白后检查。阈值还必须能经 Double 最短十进制无损回读 |
+| 曲线标识、单个单位、备注 | 128、64、512 个代码单元 | 限制报告中重复元数据的放大 |
+| 网页 | 1 MiB、5,000 个换行分段、8 个本地批次 | 上限与 30 秒线程超时属于浏览器入口，见[网页说明](../web/README.md) |
+
+这些限制是防御性上界，不保证达到上界时的性能。类型化数组由调用方控制，接口仍会全批保留审计信息。诊断和留出误差的通分位数单独设限。合法输入不等同于方法合格。
+
 ## 从输入到结果
 
 | 层 | 调用 | 保证 |
@@ -19,7 +34,23 @@
 
 打开[平行样 JSON](../examples/reports/parallel_qc.json)。在 `quality` 找到 `C,复测`。该组总共三条，有效两条。原 CSV 第 10、13、17 行的响应依次为 5.2、9、5。第 13 行直接反算为 4，超过标曲上限 3，`used` 缺失但 `estimate` 仍为 4。均值来自 2.1 与 2.0，因此为 2.05。最低要求为 3 次有效测定，需复核这个缺口。
 
-### JSON 0.2.0
+### 0.3.0 新接口
+
+| 调用 | 输入与输出 |
+|---|---|
+| `audit_weighted_csv` | 五列混合批次 → Audit。必填参数顺序和元数据与 `audit_csv` 一致 |
+| `Calibration::from_weighted_csv` | 五列且只含标准。所有权重均在拟合前验证 |
+| `Calibration::from_weighted_standards` | 类型化标准数组和等长的十进制权重字符串数组，按位置对应，不按 ID 合并 |
+| `curve.audit_sample_csv` | 四列且只含样品。复用 OLS 或 WLS 标曲。`csv_standards_csv_samples` 或 `double_standards_csv_samples` 描述两份来源，行号按文件分别计算 |
+| `curve.validate_levels()`、`validate_levels_csv` | 逐水平留出。后者用 `weighted=true` 读取五列。默认忽略样品对拟合的贡献，仍检查其输入格式 |
+| `curve.inverse_interval95` | 需明确 `noise`，返回区间或具体原因。见[区间约定](INTERVAL.md) |
+| `@report.json_chunks` | 惰性单次迭代。按顺序无分隔拼接与完整 JSON 一致，不能将每片当作独立 JSON |
+
+`--format validation` 只产生验证对象。`curve_id` 和 `model` 标识输入，`folds` 按浓度首次出现排序。每折保存移去的 `rows`、是否原端点 `endpoint`、剩余 `fit`、被移去行的 `readings` 和 `mae`。逐次 `error` 为反算减已知值。`interior_n` 是所有内部已知行的数量，`interior_extrapolations` 是已计算的内部折中反算越界的行数。`interior_mae` 以全部内部行数作分母，含越界预测。没有内部水平、内部折不可算、分母过大、结果不可表示时用 `unavailable` 给出原因。核对格址、单位、权重、原始读数或 QC 阈值时请同时保存同批次常规审计报告，验证对象不重复这些内容。
+
+### JSON 版本
+
+OLS 保持 `schema_version=0.2.0`。WLS 输出 `0.3.0`，增加 `trace.weighting`。其中 `model=wls`，`weights` 按 `standards` 顺序保留去外围空白后的十进制字符串，`normalization=mean_one` 说明诊断量的尺度。原文见 `raw_record`。标准权重不用于平行样统计。
 
 | 区域 | 字段与语义 |
 |---|---|
@@ -53,9 +84,10 @@
 | quality.flags | numeric_range_error | 至少一个组统计量不能由 Double 有效表达 |
 | diagnostics.flags | only_two_levels / no_replicated_levels / zero_pure_error | 缺失失拟自由度、缺失纯误差自由度、或纯误差为零。不计算 F |
 | diagnostics.flags | diagnostic_range_error | 至少一个诊断量不可表示，其他可用量继续报告 |
+| diagnostics.flags | diagnostic_denominator_limit | 分解通分超过 16,384 位，保留总量，拒绝给出不完整的纯误差、失拟或 F |
 
 ### CSV 和 HTML
 
-CSV 把 43 列按每个观测展开，样品行重复该组的汇总，标准行附带预测和残差。每行有模型信息、阈值和原记录。多标志用竖线分隔。文本里的双引号按 CSV 规则加倍。潜在表格公式前缀用单引号保守保护，避免直接执行公式。导入电子表格时将标识列按文本处理，并保留 JSON 与源 CSV。
+OLS CSV 有 43 列。WLS 追加 `model`、`weight`、`weight_normalization` 三列，样品权重列为空。每条观测占一条记录，样品行重复该组的汇总，标准行附带预测和残差。每行有模型信息、阈值和原记录。多标志用竖线分隔。文本里的双引号按 CSV 规则加倍。潜在表格公式前缀用单引号保守保护，避免直接执行公式。导入电子表格时将标识列按文本处理，并保留 JSON 与源 CSV。
 
 HTML 内嵌 SVG，完全离线。图的横轴为浓度，纵轴为响应或残差，按标准实测值和拟合端点定轴。完全重合的标准点可能覆盖，需核对标准表。残差全为零时图上只标零线。图示与汇总通常约六位有效数字，悬停看精度。HTML 不包含外部脚本。严禁把不属于同一标曲的批次合并后解读。

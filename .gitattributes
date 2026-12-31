@@ -4,3 +4,6 @@
 examples/reports/*.csv -text whitespace=cr-at-eol linguist-generated=true
 examples/reports/*.json text eol=lf linguist-generated=true
 examples/reports/*.html text eol=lf linguist-generated=true
+
+web/LabBatch-QC.html text eol=lf linguist-generated=true
+critical_values.mbt text eol=lf linguist-generated=true

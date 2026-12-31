@@ -1,6 +1,6 @@
 name = "dariyaams-afk/qc"
 
-version = "0.2.0"
+version = "0.3.0"
 
 readme = "README.md"
 
@@ -18,4 +18,4 @@ keywords = [
 
 preferred_target = "wasm"
 
-description = "Traceable linear calibration, exact decimal range checks, replicate QC and offline laboratory reports."
+description = "Traceable OLS/WLS calibration, exact decimal range checks, replicate QC and offline laboratory reports."

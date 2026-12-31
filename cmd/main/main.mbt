@@ -11,11 +11,14 @@ const EXAMPLE : String =
 
 ///|
 const USAGE : String =
-  #|LabBatch-QC 0.2.0
+  #|LabBatch-QC 0.3.0
   #|  moon run cmd/main -- --file PATH [--rsd PERCENT] [--min-replicates N]
   #|  moon run cmd/main -- CSV_TEXT [PERCENT [N]]
   #|  moon run cmd/main -- --text CSV_TEXT [--curve-id ID] [--out PATH]
+  #|  --model ols|wls defaults to OLS (four columns). WLS requires a fifth
+  #|    weight column: positive decimal for every standard, empty for samples.
   #|  --format json|html|csv selects the report format (default json).
+  #|  --format validation outputs leave-one-concentration-level-out JSON.
   #|  --x-unit UNIT --y-unit UNIT --note TEXT attach units and provenance
   #|With no arguments, run a synthetic example. Defaults are 10 percent and 2 repeats.
   #|Files use UTF-8. Existing output files are never replaced. Use --file - for stdin.
@@ -36,6 +39,7 @@ priv struct Options {
   curve : String
   x_unit : String
   y_unit : String
+  weighted : Bool
   format : String
   note : String
 }
@@ -49,6 +53,7 @@ fn options(args : Array[String]) -> Result[Options, String] {
   let mut curve = None
   let mut x_unit = None
   let mut y_unit = None
+  let mut model = None
   let mut format = None
   let mut note = None
   let mut i = 1
@@ -72,7 +77,10 @@ fn options(args : Array[String]) -> Result[Options, String] {
         "--min-replicates" if repeats is None => repeats = Some(value)
         "--x-unit" if x_unit is None => x_unit = Some(value)
         "--y-unit" if y_unit is None => y_unit = Some(value)
-        "--format" if format is None && value is ("csv" | "html" | "json") =>
+        "--model" if model is None && value is ("ols" | "wls") =>
+          model = Some(value)
+        "--format" if format is None &&
+          value is ("csv" | "html" | "json" | "validation") =>
           format = Some(value)
         "--note" if note is None => note = Some(value)
         "--curve-id" if curve is None => curve = Some(value)
@@ -116,6 +124,7 @@ fn options(args : Array[String]) -> Result[Options, String] {
     rsd,
     minimum,
     curve: curve.unwrap_or("C1"),
+    weighted: model == Some("wls"),
     format: format.unwrap_or("json"),
     x_unit: x_unit.unwrap_or(""),
     y_unit: y_unit.unwrap_or(""),
@@ -150,7 +159,7 @@ fn start() -> Options {
     @env.exit(0)
   }
   if args.length() == 2 && args[1] == "--version" {
-    println("LabBatch-QC 0.2.0")
+    println("LabBatch-QC 0.3.0")
     @env.exit(0)
   }
   match options(args) {
@@ -170,7 +179,25 @@ fn decode(bytes : Bytes) -> String {
 
 ///|
 fn result(text : String, opt : Options) -> String {
-  match
+  match render(text, opt) {
+    Ok(data) => data
+    Err(e) => abort_cli(e)
+  }
+}
+
+///|
+fn audit_input(text : String, opt : Options) -> Result[@qc.Audit, String] {
+  if opt.weighted {
+    @qc.audit_weighted_csv(
+      text,
+      opt.rsd,
+      opt.minimum,
+      curve_id=opt.curve,
+      x_unit=opt.x_unit,
+      y_unit=opt.y_unit,
+      note=opt.note,
+    )
+  } else {
     @qc.audit_csv(
       text,
       opt.rsd,
@@ -179,13 +206,24 @@ fn result(text : String, opt : Options) -> String {
       x_unit=opt.x_unit,
       y_unit=opt.y_unit,
       note=opt.note,
-    ) {
-    Err(e) => abort_cli(e)
-    Ok(a) =>
-      match opt.format {
-        "csv" => @report.csv(a)
-        "html" => @report.html(a)
-        _ => @json.to_json(a).stringify()
-      }
+    )
   }
+}
+
+///|
+fn render(text : String, opt : Options) -> Result[String, String] {
+  if opt.format == "validation" {
+    return @qc.validate_levels_csv(
+      text,
+      weighted=opt.weighted,
+      curve_id=opt.curve,
+    ).map(cv => @json.to_json(cv).stringify())
+  }
+  audit_input(text, opt).map(a => {
+    match opt.format {
+      "csv" => @report.csv(a)
+      "html" => @report.html(a)
+      _ => @json.to_json(a).stringify()
+    }
+  })
 }

@@ -1,4 +1,8 @@
 ///|
+/// Maximum UTF-8 byte length for CLI files and decoded byte buffers.
+pub const MAX_CSV_BYTES : Int32 = 16777216
+
+///|
 priv enum FieldState {
   Start
   Unquoted
@@ -69,15 +73,45 @@ fn make_input(
     Ok(v) => v
     Err(e) => return Err(e)
   }
+  let weight = if fields.length() == 5 {
+    if kind == "sample" {
+      if fields[4].trim() != "" {
+        return Err("row \{row}: sample weight must be blank")
+      }
+      None
+    } else {
+      match read_weight(fields[4], row) {
+        Ok(w) => Some(w)
+        Err(e) => return Err(e)
+      }
+    }
+  } else {
+    None
+  }
   let observation = { kind, id, concentration, response, row, }
-  Ok({ observation, x, y, raw_record: Some(raw_record), end_row, })
+  Ok({ observation, x, y, weight, raw_record: Some(raw_record), end_row, })
 }
 
 ///|
 /// Parse one physical line at a time. Quotes may span lines. Keep record
 /// boundaries in the original UTF-16 string so a report can cite the exact
 /// input, including spaces, quoting and any embedded CRLF.
-fn csv_inputs(text : String) -> Result[Array[Input], String] {
+fn csv_inputs(
+  text : String,
+  weighted~ : Bool = false,
+) -> Result[Array[Input], String] {
+  if text.length() > MAX_CSV_BYTES {
+    return Err("CSV exceeds 16777216 UTF-16 code units")
+  }
+  let names = ["kind", "id", "concentration", "response"]
+  if weighted {
+    names.push("weight")
+  }
+  let expected = if weighted {
+    "five fields (WLS requires weight)"
+  } else {
+    "four fields (for a weight column select WLS)"
+  }
   let inputs = []
   let fields : Array[String] = []
   let field = StringBuilder()
@@ -107,6 +141,9 @@ fn csv_inputs(text : String) -> Result[Array[Input], String] {
       start_row = physical
       start_offset = first
     }
+    if end - start_offset > 8192 {
+      return Err("row \{start_row}: CSV record exceeds 8192 UTF-16 code units")
+    }
     for ch in line {
       if (ch.to_int() < 32 && ch != '\t') || ch == '\u{FEFF}' || ch == '\u{7F}' {
         return Err(
@@ -122,8 +159,8 @@ fn csv_inputs(text : String) -> Result[Array[Input], String] {
         }
         (_, ',') => {
           fields.push(cell_value(field, state))
-          if fields.length() > 3 {
-            return Err("row \{start_row}: expected four fields")
+          if fields.length() >= names.length() {
+            return Err("row \{start_row}: expected \{expected}")
           }
           state = Start
         }
@@ -144,16 +181,18 @@ fn csv_inputs(text : String) -> Result[Array[Input], String] {
     }
     fields.push(cell_value(field, state))
     state = Start
-    if fields.length() != 4 {
-      return Err("row \{start_row}: expected four fields")
+    if fields.length() != names.length() {
+      return Err("row \{start_row}: expected \{expected}")
     }
     if !header {
-      if fields.map(s => s.trim().to_owned()) !=
-        ["kind", "id", "concentration", "response"] {
-        return Err("row \{start_row}: expected kind,id,concentration,response")
+      if fields.map(s => s.trim().to_owned()) != names {
+        return Err("row \{start_row}: expected \{names.join(",")}")
       }
       header = true
     } else {
+      if inputs.length() >= 100000 {
+        return Err("row \{start_row}: CSV exceeds 100000 observations")
+      }
       match
         make_input(
           fields,
@@ -193,6 +232,9 @@ pub fn parse_csv(text : String) -> Result[Array[Observation], String] {
 /// Decode UTF-8 strictly. Report the physical line and one-based byte offset
 /// of malformed input, including a possible prefix BOM in the byte count.
 pub fn decode_csv(bytes : Bytes) -> Result[String, String] {
+  if bytes.length() > MAX_CSV_BYTES {
+    return Err("CSV exceeds 16 MiB input limit")
+  }
   let text = @utf8.decode(bytes[:], ignore_bom=false) catch {
     _ => return Err(malformed_utf8(bytes))
   }

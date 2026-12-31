@@ -25,6 +25,7 @@ pub struct Trace {
   records : Array[SourceRecord]
   decisions : Array[Decision]
   diagnostics : Diagnostics
+  weighting : Weighting?
 }
 
 ///|
@@ -41,7 +42,13 @@ pub struct Audit {
 pub impl ToJson for Audit with fn to_json(self) {
   let r = self.report
   Json::object({
-    "schema_version": ToJson::to_json("0.2.0"),
+    "schema_version": ToJson::to_json(
+      if self.trace.weighting is Some(_) {
+        "0.3.0"
+      } else {
+        "0.2.0"
+      },
+    ),
     "fit": ToJson::to_json(r.fit),
     "standards": ToJson::to_json(r.standards),
     "samples": ToJson::to_json(r.samples),

@@ -1,0 +1,42 @@
+{
+  "base": "45fb2a172666c1f4cf09fdb049e75ea8e42ce45d",
+  "tests": {
+    "audit_test.mbt": "fef1e1fecd9f7ebbdc510b17271e823c5cc3ca97e51c0e3d6c53cd0a56d7964b",
+    "cmd/main/options_wbtest.mbt": "2606a9d4db43eac826e6e2e431780543ab3cdf4a5996d9baec7ea288ec5b250a",
+    "csv_test.mbt": "b5f6d2e2bbba3eef7a593e11a47fc41dc86d4845aeaadbb01d98a6c8571f52d4",
+    "curve_test.mbt": "bc1cb941d856943201e25ac1829eb85956e4c75adcff1e6c897fd1b94ae20088",
+    "endpoint_test.mbt": "953bc7bab59035afee8c75e4162ab495a4543faf77b936a584cdd9a3a402a0bd",
+    "qc_test.mbt": "7cc0ddc4ed714cb2151f1fe85393a33128400a2c0dcb9f7dba3d0b510a37841c",
+    "qc_wbtest.mbt": "11e24faeb9bd7316796605c373d9b0d2f4f6dd7d07c22f7ff0e75d97727db103",
+    "range_test.mbt": "f64ff617d8e864796af020876f615b258c74e1e44c1d3a0a2cd9853835a9b262",
+    "report/report_test.mbt": "d7395bca626fa99d11e66073ba30146f36e44a845869938739638f7fb6ca9399",
+    "report/report_wbtest.mbt": "693d8655e212ab51061dc10f8e9cdfbdef87b52eeba95889abaf33ab063520f0",
+    "scale_test.mbt": "6ef0c3793107c9f9294dfaee081a20d03272716aaafd6b99b2c701078c9d2130",
+    "stability_test.mbt": "566e9ff2f1dc6330e9e6c7142f9d77e963f291323eaee8a53a5cd14bae029551"
+  },
+  "signatures": [
+    "root/pub fn analyze(Array[Observation], Double, Int32) -> Result[Report, String]",
+    "root/pub fn audit(Array[Observation], Double, Int32, curve_id? : String, x_unit? : String, y_unit? : String, note? : String) -> Result[Audit, String]",
+    "root/pub fn audit_csv(String, Double, Int32, curve_id? : String, x_unit? : String, y_unit? : String, note? : String) -> Result[Audit, String]",
+    "root/pub fn decode_csv(Bytes) -> Result[String, String]",
+    "root/pub fn fit(Array[Observation]) -> Result[Fit, String]",
+    "root/pub fn parse_csv(String) -> Result[Array[Observation], String]",
+    "root/pub fn parse_records(String) -> Result[Array[SourceRecord], String]",
+    "root/pub fn parse_rsd_limit(String) -> Result[Double, String]",
+    "root/pub fn run_csv(String, Double, Int32) -> Result[Report, String]",
+    "root/pub fn Calibration::audit_samples(Self, Array[Observation], Double, Int32, x_unit? : String, y_unit? : String, note? : String) -> Result[Audit, String]",
+    "root/pub fn Calibration::estimate(Self, String, id~ : String, row~ : Int32) -> Result[(Estimate, Decision), String]",
+    "root/pub fn Calibration::from_csv(String, curve_id? : String) -> Result[Self, String]",
+    "root/pub fn Calibration::from_standards(Array[Observation], curve_id? : String) -> Result[Self, String]",
+    "report/pub fn csv(@qc.Audit) -> String",
+    "report/pub fn html(@qc.Audit) -> String"
+  ],
+  "constructors": [
+    "pub(all) struct Estimate {\n  row : Int32\n  sample_id : String\n  response : Double\n  concentration : Double?\n  valid : Bool\n  flag : String\n}",
+    "pub(all) struct Fit {\n  slope : Double\n  intercept : Double\n  r2 : Double\n  min_x : Double\n  max_x : Double\n  n : Int32\n}",
+    "pub(all) struct Observation {\n  kind : String\n  id : String\n  concentration : Double?\n  response : Double\n  row : Int32\n}",
+    "pub(all) struct Report {\n  fit : Fit\n  standards : Array[Residual]\n  samples : Array[Estimate]\n  quality : Array[SampleQC]\n  rsd_limit_percent : Double\n  min_replicates : Int32\n}",
+    "pub(all) struct Residual {\n  row : Int32\n  id : String\n  concentration : Double\n  observed : Double\n  predicted : Double\n  residual : Double\n}",
+    "pub(all) struct SampleQC {\n  sample_id : String\n  n_total : Int32\n  n_valid : Int32\n  mean : Double?\n  sd : Double?\n  rsd_percent : Double?\n  flags : Array[String]\n}"
+  ]
+}
